@@ -18,6 +18,23 @@ store.onRecord = () => { cloud.sync(); };
 async function cloudSync() { const s = D().start; await cloud.sync(); if (D().user && D().start < s) sync(); }
 const googleBtn = cls => btn('Sign in with Google', async e => { e.target.disabled = true; e.target.textContent = 'Opening Google…'; try { await cloud.signIn(); } catch { e.target.disabled = false; e.target.textContent = 'Sign in with Google'; toast('This browser blocked the sign-in. Try another one.'); } }, cls);
 
+// ---------- saved as an app ----------
+let installer = null;
+const asApp = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (!drill) paint(); });
+addEventListener('appinstalled', () => { installer = null; toast('Saved. Open Chess Trainer from its own icon.'); if (!drill) paint(); });
+async function install() { const e = installer; if (!e) return; installer = null; e.prompt(); await e.userChoice.catch(() => {}); if (!drill) paint(); }
+function appBox() {
+  if (asApp()) return h('p', {}, 'You are using the app now. It keeps itself up to date.');
+  const mine = /iPhone|iPad/.test(navigator.userAgent || '') ? 'phone' : 'mac';
+  const phone = h('li', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then Add to Home Screen.');
+  const mac = h('li', {}, h('b', {}, 'Mac: '), installer ? 'press the button above.' : 'in Safari, open the File menu and choose Add to Dock. In Chrome, press the install icon at the right end of the address bar.');
+  return [h('p', {}, 'It gets its own icon and window, and opens like any other app.'),
+    installer && h('div.btns', {}, btn('Install Chess Trainer', install, 'main')),
+    h('ul.how', {}, mine === 'phone' ? [phone, mac] : [mac, phone]),
+    h('p.small', {}, 'If the app opens without your results, sign in once there. After that they match by themselves.')];
+}
+
 // ---------- small helpers ----------
 export function h(tagName, props = {}, ...kids) {
   const [t, ...cls] = tagName.split('.'); const e = document.createElement(t);
@@ -228,7 +245,8 @@ function today() {
         : h('p.quiet', {}, `No games yet today. Your plan is ${plan}.`)),
       n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
       m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
-      w.later.length > 0 && h('section', {}, h('h2', {}, 'Coming back'), h('ul.list', {}, w.later.slice(0, 4).map(l => row(l))))));
+      w.later.length > 0 && h('section', {}, h('h2', {}, 'Coming back'), h('ul.list', {}, w.later.slice(0, 4).map(l => row(l)))),
+      !asApp() && h('p.hint', {}, btn('Save this as an app', () => { tab = 'settings'; paint(); document.getElementById('asapp').scrollIntoView?.(); }, 'link'))));
 }
 
 function stateText({ x, s }) {
@@ -287,8 +305,7 @@ function settings() {
       h('p', {}, 'Your results are kept on each device. To match them up, copy your progress here, then bring it in on the other one. Nothing is lost if both have new results.'),
       h('div.btns', {}, btn('Copy my progress', async e => { try { await navigator.clipboard.writeText(code); toast('Copied. Now paste it on your other device.'); } catch { const t = document.getElementById('code'); t.hidden = false; t.select(); toast('Select the code and copy it.'); } }, 'second')),
       h('textarea', { id: 'code', hidden: true, readonly: true, rows: '3', 'aria-label': 'Your progress code' }, code), pasteBox()]),
-    h('section', {}, h('h2', {}, 'Keep it on your phone'),
-      h('p', {}, 'On an iPhone, open this page in Safari, press Share, then "Add to Home Screen". Safari can erase what a page saved if you don\'t open it for a week. The Home Screen app is not treated that way.')),
+    h('section', { id: 'asapp' }, h('h2', {}, 'Save it as an app'), appBox()),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
       h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Atkinson Hyperlegible Next. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));

@@ -148,3 +148,5 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 16px; padding
 }
 @media (hover: hover) { .main:hover { background: var(--act-down); } .second:hover { background: var(--tint); } .row:hover b { text-decoration: underline; } }
 @media (prefers-reduced-motion: no-preference) { .face::before { transition: top .18s, height .18s; } }
+.how { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.hint .link { padding-left: 0; }
