@@ -39,11 +39,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,json}'],
-        globIgnores: ['engine/**'],
+        // `public/trainer/` is a separate app with its own service worker, so this
+        // worker neither precaches it nor answers its navigations.
+        globIgnores: ['engine/**', 'trainer/**'],
+        navigateFallbackDenylist: [/\/trainer(\/|$)/],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         runtimeCaching: [
           {
-            urlPattern: ({ url }) => url.pathname.includes('/engine/'),
+            urlPattern: ({ url }) => url.pathname.includes('/engine/') && !url.pathname.includes('/trainer/'),
             handler: 'CacheFirst',
             options: { cacheName: 'engine', expiration: { maxEntries: 4 } },
           },

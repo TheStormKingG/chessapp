@@ -1,0 +1,380 @@
+import { Store, CLEAN, HELPED, SHOWN, READ, GAPS } from './store.js';
+import { months, month, NetError } from './games.js';
+import { analyse, judge } from './analyse.js';
+import { KINDS } from './facts.js';
+import { Engine } from './engine.js';
+import { Board, miniBoard } from './board.js';
+import { Chess, tryPlay, say, side } from './rules.js';
+
+const store = new Store(), D = () => store.d;
+const root = document.getElementById('app');
+let tab = 'today', drill = null, filter = null;
+const live = { busy: false, error: null, game: null, part: 0, left: 0, engine: null };
+
+// ---------- small helpers ----------
+export function h(tagName, props = {}, ...kids) {
+  const [t, ...cls] = tagName.split('.'); const e = document.createElement(t);
+  if (cls.length) e.className = cls.join(' ');
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k in e && typeof v !== 'string') e[k] = v; else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...kids.flat(9).filter(x => x != null && x !== false)); return e;
+}
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat(9).filter(x => x != null && x !== false));
+const btn = (label, onclick, cls = '', p = {}) => h('button' + (cls ? '.' + cls : ''), { type: 'button', onclick, ...p }, label);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : w.endsWith('s') ? 'es' : 's'}`;
+const HOW = { resigned: 'you resigned', checkmated: 'you were checkmated', timeout: 'you ran out of time', abandoned: 'you left or lost connection' };
+const dayName = t => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const clockTime = t => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+function when(t) {
+  const n = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
+  return n === 0 ? 'today, ' + clockTime(t) : n === 1 ? 'yesterday, ' + clockTime(t) : dayName(t);
+}
+function due(t) {
+  const n = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 864e5);
+  return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : 'on ' + dayName(t);
+}
+function span(sec) {
+  if (sec < 60) return plural(Math.max(1, Math.round(sec)), 'second');
+  const m = Math.floor(sec / 60); return plural(m, 'minute');
+}
+
+// Seven-part numbers like the ones on a tournament clock.
+const SEG = { a: 'M4 2H20L16 6H8Z', b: 'M22 4V19L20 21L18 19V8Z', c: 'M22 25V40L18 36V25L20 23Z', d: 'M4 42H20L16 38H8Z', e: 'M2 25L4 23L6 25V36L2 40Z', f: 'M2 4L6 8V19L4 21L2 19Z', g: 'M5 22L8 20H16L19 22L16 24H8Z' };
+const LIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
+function digits(n) {
+  const NS = 'http://www.w3.org/2000/svg', s = String(Math.min(99, n)).padStart(2, ' '), svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 54 44'); svg.setAttribute('class', 'lcd'); svg.setAttribute('aria-hidden', 'true');
+  [...s].forEach((ch, i) => { for (const k in SEG) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', SEG[k]); p.setAttribute('transform', `translate(${i * 29 + 1} 0)`); p.setAttribute('fill', ch !== ' ' && LIT[+ch].includes(k) ? '#16200f' : '#adb99a'); svg.append(p); } });
+  return svg;
+}
+
+// ---------- engine ----------
+function engine() {
+  if (!live.engine || live.engine.dead) {
+    const w = new Worker('engine/stockfish-19-lite-single.js');
+    live.engine = new Engine(w); live.engine.worker = w;
+  }
+  return live.engine;
+}
+function stopEngine() { const e = live.engine; live.engine = null; if (e) { e.worker.terminate(); if (!e.dead) e._fail(new Error('stopped')); } }
+// Phones sometimes stop background work without a word, so every wait has a limit and one retry.
+async function withEngine(job, limit) {
+  for (let go = 0; ; go++) {
+    let timer;
+    try { return await Promise.race([job(engine()), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), limit); })]); }
+    catch (e) { stopEngine(); if (go) throw e; } finally { clearTimeout(timer); }
+  }
+}
+
+// ---------- loading games ----------
+export async function sync() {
+  if (!D().user || live.busy) return;
+  live.busy = true; live.error = null; paint();
+  try {
+    const list = await months(D().user), first = !D().start; let found = 0;
+    for (const url of list) {
+      const [y, mo] = url.split('/').slice(-2).map(Number), ends = Date.UTC(y, mo, 1);
+      if (!first && ends < D().start) break;
+      if (D().months[url] && D().months[url] > ends + 864e5) continue;       // that month is over and already read
+      const games = await month(url, D().user);
+      if (first) {
+        // Start with his ten newest losses, however far back they go.
+        const lost = games.filter(g => g.result === 'loss'), take = lost.slice(0, 10 - found);
+        found += take.length;
+        const from = take.length ? take[take.length - 1].end : null;
+        if (from && (!pending.start || from < pending.start)) pending.start = from;
+        pending.games.push(...games);
+        if (found >= 10) break;
+        if (pending.games.length > 400) break;
+      } else { games.forEach(g => store.addGame(g)); }
+      D().months[url] = Date.now();
+    }
+    if (first) { D().start = pending.start || Date.now(); pending.games.filter(g => g.end >= D().start).forEach(g => store.addGame(g)); pending.games = []; pending.start = 0; }
+    D().checked = Date.now(); store.save();
+  } catch (e) { live.error = e instanceof NetError ? e.kind : 'other'; pending.games = []; pending.start = 0; }
+  paint();
+  try { await work(); } catch { live.error = live.error || 'engine'; }
+  live.busy = false; live.game = null; paint();
+}
+const pending = { start: 0, games: [] };
+
+async function work() {
+  for (;;) {
+    const todo = Object.values(D().todo).sort((a, b) => b.end - a.end); live.left = todo.length;
+    if (!todo.length) return;
+    const g = todo[0]; live.game = g; live.part = 0; paintStatus();
+    const x = await withEngine(e => analyse(e, g, p => { live.part = p; paintStatus(); }), 240000);
+    store.addDrill(x); store.save(); if (!drill) paint();
+  }
+}
+export async function more(n = 10) {
+  // Reach back for older losses.
+  live.busy = true; live.error = null; paint();
+  try {
+    let found = [];
+    for (const url of await months(D().user)) {
+      const [y, mo] = url.split('/').slice(-2).map(Number); if (Date.UTC(y, mo - 1, 1) > D().start) continue;
+      const games = await month(url, D().user); found.push(...games.filter(g => g.result === 'loss' && g.end < D().start));
+      if (found.length >= n) break;
+    }
+    found = found.slice(0, n);
+    if (found.length) { D().start = found[found.length - 1].end; found.forEach(g => store.addGame(g)); store.save(); }
+    await work();
+  } catch (e) { live.error = e instanceof NetError ? e.kind : 'engine'; }
+  live.busy = false; live.game = null; paint();
+}
+
+// ---------- what is waiting ----------
+function waiting() {
+  const all = store.losses(), now = Date.now();
+  return {
+    all, fresh: all.filter(l => !l.s.reviewed), back: all.filter(l => l.s.due !== null && l.s.due <= now && l.x.fen).sort((a, b) => a.s.due - b.s.due),
+    later: all.filter(l => l.s.due !== null && l.s.due > now).sort((a, b) => a.s.due - b.s.due), fixed: all.filter(l => l.s.fixed),
+  };
+}
+
+// ---------- screens ----------
+const ERR = {
+  offline: 'I could not reach Chess.com. Check your connection. Your saved mistakes still work.',
+  busy: 'Chess.com is not answering right now. Try again in a minute.',
+  name: 'Chess.com has no player with that name. Check the spelling in Settings.',
+  engine: 'The chess engine stopped before it finished checking. Close other tabs, then check again.',
+  other: 'Something went wrong while loading your games. Try again.',
+};
+export function paint() {
+  if (drill) return;
+  const y = scrollY;
+  root.replaceChildren(D().user ? shell() : welcome());
+  scrollTo(0, y);
+}
+function shell() {
+  const page = { today, mistakes, settings }[tab]();
+  return h('div.shell', {},
+    h('header.top', {}, h('strong.brand', {}, 'Chess Trainer'),
+      h('nav.tabs', { 'aria-label': 'Main' }, [['today', 'Today'], ['mistakes', 'Mistakes'], ['settings', 'Settings']].map(([k, l]) => btn(l, () => { tab = k; filter = null; paint(); scrollTo(0, 0); }, '', { 'aria-current': tab === k ? 'page' : null })))),
+    store.full && h('p.warn', { role: 'alert' }, 'This browser has no room left to save your progress. Copy your progress out in Settings.'),
+    page);
+}
+
+function welcome(msg) {
+  const input = h('input', { id: 'user', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', maxlength: '40', required: true });
+  const note = h('p.err', { role: 'alert' }, msg || '');
+  const go = async e => {
+    e.preventDefault(); const u = input.value.trim().replace(/^@/, '');
+    if (!/^[\w-]{1,40}$/.test(u)) { note.textContent = 'Type your Chess.com username, with no spaces.'; return; }
+    b.disabled = true; b.textContent = 'Looking for you on Chess.com…'; note.textContent = '';
+    try { await months(u); D().user = u; store.save(); try { navigator.storage?.persist?.(); } catch { /* not offered here */ } paint(); sync(); }
+    catch (x) { note.textContent = x.kind === 'name' ? 'Chess.com has no player with that name. Check the spelling.' : ERR[x.kind] || ERR.other; b.disabled = false; b.textContent = 'Load my games'; }
+  };
+  const b = h('button.main', { type: 'submit' }, 'Load my games');
+  const el = h('main.welcome', {}, h('div.clock.big', {}, face(0, ''), face(0, '')),
+    h('h1', {}, 'Your losses are the lesson.'),
+    h('p.lead', {}, 'Each game you lose becomes one position. You find the better move, and the same mistake comes back days later until you stop making it.'),
+    h('form', { onsubmit: go, novalidate: true }, h('label', { for: 'user' }, 'Your Chess.com username'), input, note, b),
+    h('p.small', {}, 'No password needed. Your finished games are already public on Chess.com, and your results stay on this device.'),
+    h('details', {}, h('summary', {}, 'I already use this on another device'), pasteBox()));
+  return el;
+}
+
+function face(n, label, on, onclick) {
+  const kids = [h('span.glass', {}, digits(n)), label && h('span.cap', {}, label)];
+  return onclick ? h('button.face' + (on ? '.on' : ''), { type: 'button', onclick, 'aria-label': `${n} ${label}` }, kids) : h('span.face' + (on ? '.on' : ''), {}, kids);
+}
+
+function statusBox() {
+  const box = h('div.status', { id: 'status', role: 'status' });
+  fillStatus(box); return box;
+}
+function fillStatus(box) {
+  box.replaceChildren();
+  if (live.error) box.append(h('p.warn', {}, ERR[live.error]), btn('Check again', () => sync(), 'link'));
+  else if (live.game) {
+    box.append(h('p', {}, `Checking your loss to ${live.game.opp}. ${live.left > 1 ? `${live.left - 1} more after this.` : 'Last one.'}`), h('progress', { max: 1, value: live.part, 'aria-label': 'Checking this game' }));
+  } else if (live.busy) box.append(h('p', {}, 'Looking for new games on Chess.com…'));
+  else if (D().checked) box.append(h('p.quiet', {}, `Games checked at ${clockTime(D().checked)}. `, btn('Check again', () => sync(), 'link')));
+}
+function paintStatus() { const b = document.getElementById('status'); if (b) { if (live.game && b.querySelector('progress') && b.dataset.g === live.game.id) b.querySelector('progress').value = live.part; else { fillStatus(b); b.dataset.g = live.game ? live.game.id : ''; } } }
+
+function today() {
+  const w = waiting(), n = w.fresh.length, m = w.back.length, played = store.today(), plan = D().plan;
+  let title, text, action;
+  if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.'; action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh'), 'main'); }
+  else if (m) { title = m === 1 ? 'An old mistake is back' : `${m} old mistakes are back`; text = 'See if you still find the better move.'; action = btn(m === 1 ? 'Try it again' : `Try the first one`, () => start('back'), 'main'); }
+  else if (live.busy && !w.all.length) { title = 'Getting your games'; text = 'Your first loss will be ready in under a minute. Keep this open.'; }
+  else if (!w.all.length) { title = 'No losses to review yet'; text = 'When you lose a rapid game on Chess.com, it shows up here.'; }
+  else if (played.length >= plan) { title = 'Nothing is waiting'; text = `You have played ${plural(played.length, 'game')} today, and your plan is ${plan}. A good place to stop.`; }
+  else { title = "Nothing is waiting. You're clear to play"; text = w.later.length ? `Your next mistake comes back ${due(w.later[0].s.due)}.` : ''; action = h('a.main', { href: 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener noreferrer' }, 'Play on Chess.com'); }
+
+  return h('main.today', {},
+    h('section.hero', {},
+      h('div.clock', {}, face(n, n === 1 ? 'loss to review' : 'losses to review', n > 0, n ? () => start('fresh') : null), face(m, m === 1 ? 'mistake is back' : 'mistakes are back', !n && m > 0, m ? () => start('back') : null)),
+      h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox()),
+    h('div.side', {},
+      h('section', {}, h('h2', {}, 'Today'), played.length
+        ? h('p.games', {}, played.map(g => h('span.res.' + g.result, { title: `${g.result} against ${g.opp}` }, { win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result])), h('span.of', {}, `${plural(played.length, 'game')} played, your plan is ${plan}`))
+        : h('p.quiet', {}, `No games yet today. Your plan is ${plan}.`)),
+      n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
+      m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
+      w.later.length > 0 && h('section', {}, h('h2', {}, 'Coming back'), h('ul.list', {}, w.later.slice(0, 4).map(l => row(l))))));
+}
+
+function stateText({ x, s }) {
+  if (!s.reviewed) return 'Not reviewed yet';
+  if (s.fixed) return 'Fixed';
+  if (s.read) return 'Read';
+  return s.due <= Date.now() ? 'Back today' : `Back ${due(s.due)}`;
+}
+function row(l, showKind) {
+  const { x, s } = l;
+  return h('li', {}, h('button.row', { type: 'button', onclick: () => open([l], 'one') },
+    miniBoard(x.fen || x.finalFen || START, x.color === 'b'),
+    h('span.txt', {}, h('b', {}, `Against ${x.opp}`), h('span', {}, `${cap(when(x.end))}. ${cap(HOW[x.how] || 'you lost')} on move ${x.moves}.`), showKind && s.reviewed && h('span', {}, KINDS[x.kind].name + '.'), h('span.tag' + (s.fixed ? '.ok' : !s.reviewed ? '.new' : ''), {}, stateText(l)))));
+}
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
+function mistakes() {
+  const all = store.losses(), seen = all.filter(l => l.s.reviewed), counts = {};
+  for (const l of seen) counts[l.x.kind] = (counts[l.x.kind] || 0) + 1;
+  const kinds = Object.entries(counts).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...kinds.map(k => k[1]));
+  const drills = seen.filter(l => l.x.fen), firstTry = drills.filter(l => l.s.first === CLEAN).length, fixed = all.filter(l => l.s.fixed).length;
+  const shown = filter ? seen.filter(l => l.x.kind === filter) : all;
+  return h('main.mistakes', {},
+    h('section.hero', {}, h('h1', {}, 'What costs you games'),
+      seen.length ? h('p.lead', {}, `From the ${plural(seen.length, 'loss')} you have reviewed.`) : h('p.lead', {}, 'Review a loss and its cause is counted here. Causes stay hidden until then, so they give nothing away.'),
+      kinds.length > 0 && h('ul.bars', {}, kinds.map(([k, n]) => h('li', {}, h('button', { type: 'button', 'aria-pressed': String(filter === k), onclick: () => { filter = filter === k ? null : k; paint(); } }, h('span.name', {}, KINDS[k].name), h('span.n', {}, String(n)), h('span.track', {}, bar(n / max)))))),
+      drills.length > 0 && h('dl.facts', {}, h('div', {}, h('dt', {}, 'Right on the first try'), h('dd', {}, `${firstTry} of ${drills.length}`)), h('div', {}, h('dt', {}, 'Fixed for good'), h('dd', {}, String(fixed)))),
+      drills.length > 0 && h('p.small', {}, `A mistake counts as fixed after you find the better move ${GAPS.length + 1} times in a row, with ${GAPS.join(', ').replace(/, (\d+)$/, ' and $1')} days between tries.`)),
+    h('div.side', {}, h('section', {}, h('h2', {}, filter ? KINDS[filter].name : `All ${plural(all.length, 'loss')}`), filter && btn('Show all', () => { filter = null; paint(); }, 'link'),
+      h('ul.list', {}, shown.map(l => row(l, true))), statusBox(),
+      !filter && !live.busy && all.length > 0 && btn('Add 10 older losses', () => more(10), 'second'))));
+}
+function bar(f) { const b = h('span.fill'); b.style.width = Math.round(f * 100) + '%'; return b; }
+
+function pasteBox() {
+  const note = h('p.err', { role: 'alert' }), area = h('textarea', { id: 'paste', rows: '3', spellcheck: 'false', autocapitalize: 'none' });
+  const use = t => {
+    const r = store.bringIn(t);
+    if (!r) note.textContent = 'That is not a progress code. On the other device, open Settings and press "Copy my progress".';
+    else if (r.wrongUser) note.textContent = `That code belongs to ${r.wrongUser}, not ${D().user}.`;
+    else { tab = 'today'; paint(); sync(); toast(r.added ? `Brought in ${plural(r.added, 'result')}.` : 'Already up to date.'); }
+  };
+  return h('div.paste', {}, h('label', { for: 'paste' }, 'Paste the progress code from your other device'), area, note,
+    h('div.btns', {}, btn('Bring it in', async () => { let t = area.value; if (!t.trim()) { try { t = await navigator.clipboard.readText(); } catch { /* he can paste by hand */ } } use(t); }, 'second')));
+}
+
+function settings() {
+  const code = store.copyOut();
+  const plan = h('select', { id: 'plan', onchange: e => { D().plan = +e.target.value; store.save(); } }, [1, 2, 3, 4, 5].map(n => h('option', { value: String(n), selected: n === D().plan }, String(n))));
+  return h('main.settings', {}, h('div', {},
+    h('h1', {}, 'Settings'),
+    h('section', {}, h('h2', {}, 'Your plan'), h('p.line', {}, h('label', { for: 'plan' }, 'Games a day'), plan)),
+    h('section', {}, h('h2', {}, 'Phone and computer'),
+      h('p', {}, 'Your results are kept on each device. To match them up, copy your progress here, then bring it in on the other one. Nothing is lost if both have new results.'),
+      h('div.btns', {}, btn('Copy my progress', async e => { try { await navigator.clipboard.writeText(code); toast('Copied. Now paste it on your other device.'); } catch { const t = document.getElementById('code'); t.hidden = false; t.select(); toast('Select the code and copy it.'); } }, 'second')),
+      h('textarea', { id: 'code', hidden: true, readonly: true, rows: '3', 'aria-label': 'Your progress code' }, code), pasteBox()),
+    h('section', {}, h('h2', {}, 'Keep it on your phone'),
+      h('p', {}, 'On an iPhone, open this page in Safari, press Share, then "Add to Home Screen". Safari can erase what a page saved if you don\'t open it for a week. The Home Screen app is not treated that way.')),
+    h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
+    h('section.credits', {}, h('h2', {}, 'Credits'),
+      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Atkinson Hyperlegible Next. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
+}
+function confirmErase() {
+  const d = h('dialog', {}, h('h2', {}, 'Erase everything on this device?'), h('p', {}, 'Your username, results and dates will go. Your games on Chess.com are not touched. This can\'t be undone.'),
+    h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); store.clear(); tab = 'today'; paint(); }, 'danger solid')));
+  root.append(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
+}
+function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+
+// ---------- the drill ----------
+function start(which) { const w = waiting(); open(which === 'fresh' ? w.fresh : w.back, which); }
+export function open(list, mode) {
+  drill = { list, i: 0, mode, total: list.length }; show();
+}
+function close() { drill = null; paint(); scrollTo(0, 0); }
+
+function show() {
+  const { x, s } = drill.list[drill.i]; const st = { misses: 0, hints: 0, phase: 'ask' };
+  const again = s.reviewed, who = side(x.color), flip = x.color === 'b';
+  const board = new Board({ flip, onMove: m => moved(m) });
+  const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' });
+  const head = h('header.dtop', {}, btn('Close', close, 'link'), h('span', {}, drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
+  const about = h('p.about', {}, `Against ${x.opp}, ${when(x.end)}`);
+  root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, h('div.bcol', {}, board.el), h('div.pcol', {}, panel, about))));
+  scrollTo(0, 0);
+  const next = drill.i + 1 < drill.list.length;
+  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); } else close(); }, 'main');
+
+  if (!x.fen) {
+    board.set(x.finalFen || START); ask.textContent = 'No single mistake to drill';
+    fill(panel, h('p', {}, x.note), h('p.small', {}, 'This is how the board looked at the end.'), h('p', {}, link(x)), nextBtn());
+    if (!s.reviewed) store.record(x.id, READ);
+    return;
+  }
+  const pick = u => { const c = new Chess(x.fen); return tryPlay(c, u); };
+  const reset = () => {
+    st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = false; board.mark(st.hints ? { hint: st.hints > 1 ? [x.best.u.slice(0, 2), x.best.u.slice(2, 4)] : [x.best.u.slice(0, 2)] } : {});
+    ask.textContent = `${who} to move. Find the better move.`;
+    const bm = pick(x.best.u);
+    fill(panel, 
+      h('p', {}, st.hints > 1 ? `Move the piece on ${bm.from} to ${bm.to}.` : st.hints ? `Look at the piece on ${bm.from}.` : again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${side(x.color === 'w' ? 'b' : 'w')} just played ${x.last.san}.` : ''}`),
+      h('div.btns', {}, st.hints < 2 && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); }, 'second'), btn('Show me', () => done('shown'), 'link')));
+  };
+  async function moved(m) {
+    if (st.phase !== 'ask') return;
+    st.phase = 'wait'; board.locked = true; board.mark({}); board.set(m.after, { move: m });
+    const u = m.from + m.to + (m.promotion || '');
+    let r; const slow = setTimeout(() => { fill(panel, h('p', {}, 'Checking your move…')); }, 250);
+    try { r = await withEngine(e => judge(e, x, u), 30000); } catch { r = { verdict: 'unknown' }; }
+    clearTimeout(slow);
+    if (!drill || drill.list[drill.i].x !== x || !board.el.isConnected) return;
+    if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m);
+    st.phase = 'wrong'; const try2 = btn('Try again', reset, 'main');
+    if (r.verdict === 'unknown') { ask.textContent = "I couldn't check that move"; fill(panel, h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
+    if (r.verdict === 'close') { ask.textContent = 'Close, but there is better'; board.mark({ hint: [m.to] }); fill(panel, h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
+    st.misses++; ask.textContent = r.verdict === 'same' ? 'That is what you played in the game' : 'Not that one';
+    board.mark({ bad: [m.to] });
+    fill(panel, h('p', {}, r.why.text), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
+    if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); } }, 700);
+  }
+  function done(how, m) {
+    const shown = how === 'shown', clean = !shown && !st.misses && !st.hints;
+    st.phase = 'done'; board.locked = true;
+    store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
+    const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
+    ask.textContent = shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${m.san} works`;
+    const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
+    const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }), steps = h('div.steps', {});
+    const draw = () => {
+      const { fen, line } = lines[mode], c = new Chess(fen), ms = []; for (const u of line) { const q = tryPlay(c, u); if (!q) break; ms.push(q); }
+      at = Math.max(0, Math.min(at, ms.length)); const cur = ms[at - 1];
+      board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
+      tabs.replaceChildren(btn('Better move', () => { mode = 'better'; at = 1; draw(); }, '', { 'aria-pressed': String(mode === 'better') }), btn('Your game', () => { mode = 'game'; at = 1; draw(); }, '', { 'aria-pressed': String(mode === 'game') }));
+      steps.replaceChildren(btn('Back', () => { at--; draw(); }, 'second', { disabled: at === 0 }), h('span.now', {}, cur ? `${side(cur.color)}: ${cur.san}` : 'Before the move'), btn('Next', () => { at++; draw(); }, 'second', { disabled: at === ms.length }));
+    };
+    draw();
+    const pace = x.used != null && x.clock != null ? `You spent ${span(x.used)} on this move and had ${span(x.clock)} left.` : null;
+    fill(panel, 
+      how === 'good' ? h('p', {}, `The computer's first choice is ${bm.san}, and yours is about as good.`) : null,
+      h('section.why.good', {}, h('h2', {}, 'Why it works'), h('p', {}, x.good.text)),
+      h('section.why.bad', {}, h('h2', {}, `In the game you played ${pm.san}`), h('p', {}, x.bad.text), pace && h('p.small', {}, pace)),
+      h('div.odds', {}, h('span', {}, 'Your chances out of 100'), h('b', {}, `${x.before} before, ${x.after} after`), odds(x.before, x.after)),
+      tabs, steps,
+      h('p.habit', {}, h('b', {}, 'Next time: '), KINDS[x.kind].habit),
+      h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
+      nextBtn(), h('p', {}, link(x)));
+    ask.focus({ preventScroll: true }); scrollTo(0, 0);
+  }
+  reset();
+}
+function link(x) { return h('a', { href: /^https:\/\/www\.chess\.com\//.test(x.url) ? x.url : 'https://www.chess.com/', target: '_blank', rel: 'noopener noreferrer' }, 'See the whole game on Chess.com'); }
+function odds(a, b) { const t = h('span.track', { 'aria-hidden': 'true' }), x = h('span.was'), y = h('span.isnow'); x.style.width = a + '%'; y.style.width = b + '%'; t.append(x, y); return t; }
+
+// ---------- start ----------
+addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && D().user && Date.now() - D().checked > 60000) sync(); });
+export const ui = { get drill() { return drill; }, store, live, setTab: t => { tab = t; paint(); } };
+paint(); sync();
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

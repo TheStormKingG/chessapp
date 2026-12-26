@@ -78,3 +78,11 @@ schema is migrations, not config.
 
 Client keys (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`) live in the gitignored
 `.env.local` and as GitHub repo secrets; no service key ever reaches the client.
+
+## Chess Trainer (`public/trainer/`)
+
+A separate small app at `/chessapp/trainer/`: it turns the learner's own finished,
+lost Chess.com games into drills that come back after 3, 7 and 21 days. Plain files, no
+build step, its own service worker; nothing in `src/` uses it. Two rules: only finished
+games are ever read, and `V` in `public/trainer/sw.js` must be raised after any change
+there, or returning visitors keep the old copy. Checked by `tests/e2e/trainer.spec.ts`.
