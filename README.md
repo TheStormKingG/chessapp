@@ -86,3 +86,8 @@ lost Chess.com games into drills that come back after 3, 7 and 21 days. Plain fi
 build step, its own service worker; nothing in `src/` uses it. Two rules: only finished
 games are ever read, and `V` in `public/trainer/sw.js` must be raised after any change
 there, or returning visitors keep the old copy. Checked by `tests/e2e/trainer.spec.ts`.
+
+Signing in with Google is optional (`public/trainer/js/cloud.js`). Results go to
+`trainer_results` and `trainer_profiles`, where each person can only reach their own rows.
+The button shows only while the Google provider is on in Supabase, and
+`https://thestormkingg.github.io/chessapp/trainer/` must be in the redirect allow-list.

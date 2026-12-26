@@ -1,10 +1,10 @@
-// Everything the app remembers. It stays in this browser unless he copies it out himself.
+// Everything the app remembers. It stays in this browser unless he signs in (cloud.js) or copies it out.
 const KEY = 'chesstrainer.v1';
 export const DAY = 86400000;
 export const GAPS = [3, 7, 21];            // days until a mistake comes back after each clean solve
 export const CLEAN = 2, HELPED = 1, SHOWN = 0, READ = 9;
 const CODES = new Set([CLEAN, HELPED, SHOWN, READ]);
-const blank = () => ({ v: 1, user: '', start: 0, plan: 2, drills: {}, log: {}, todo: {}, months: {}, events: [], checked: 0 });
+const blank = () => ({ v: 1, user: '', start: 0, plan: 2, planAt: 0, drills: {}, log: {}, todo: {}, months: {}, events: [], checked: 0 });
 
 export class Store {
   constructor(box = globalThis.localStorage) { this.box = box; this.full = false; this.d = blank(); this.load(); }
@@ -18,7 +18,7 @@ export class Store {
     if (g.result === 'loss' && g.end >= this.d.start && !this.d.drills[g.id]) this.d.todo[g.id] = g;
   }
   addDrill(x) { this.d.drills[x.id] = x; delete this.d.todo[x.id]; }
-  record(id, code, t = Date.now()) { this.d.events.push([id, t, code]); this.save(); }
+  record(id, code, t = Date.now()) { this.d.events.push([id, t, code]); this.save(); this.onRecord?.(); }
 
   state(id) { return stateOf(this.d.events.filter(e => e[0] === id)); }
   // Newest loss first.
@@ -37,16 +37,21 @@ export class Store {
   bringIn(text) {
     const m = /CHESS1\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
     let x; try { x = JSON.parse(unb64(m[1])); } catch { return null; }
+    return this.merge(x);
+  }
+  // Adds another device's results to this one's. Used by the code above and by the signed-in copy.
+  merge(x) {
     if (!x || typeof x.user !== 'string' || !/^[\w-]{1,40}$/.test(x.user) || !Array.isArray(x.events)) return null;
     if (this.d.user && this.d.user.toLowerCase() !== x.user.toLowerCase()) return { wrongUser: x.user };
-    const have = new Set(this.d.events.map(e => e.join('|'))); let added = 0;
+    const have = new Set(this.d.events.map(e => e.join('|'))), first = !this.d.user, okPlan = x.plan >= 1 && x.plan <= 9; let added = 0;
     for (const e of x.events) {
       if (!Array.isArray(e) || !/^[0-9a-f]{12}$/.test(e[0]) || !Number.isFinite(e[1]) || !CODES.has(e[2])) continue;
       const k = [e[0], e[1], e[2]].join('|');
       if (!have.has(k)) { have.add(k); this.d.events.push([e[0], e[1], e[2]]); added++; }
     }
     if (Number.isFinite(x.start) && x.start > 0 && (!this.d.start || x.start < this.d.start)) { this.d.start = x.start; this.d.months = {}; }
-    if (!this.d.user) { this.d.user = x.user; if (x.plan >= 1 && x.plan <= 9) this.d.plan = x.plan; }
+    if (first) this.d.user = x.user;
+    if (okPlan && (first || (x.planAt || 0) > (this.d.planAt || 0))) { this.d.plan = x.plan; this.d.planAt = x.planAt || 0; }
     this.save();
     return { added };
   }

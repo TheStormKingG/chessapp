@@ -1,3 +1,4 @@
+import { Cloud } from './cloud.js';
 import { Store, CLEAN, HELPED, SHOWN, READ, GAPS } from './store.js';
 import { months, month, NetError } from './games.js';
 import { analyse, judge } from './analyse.js';
@@ -10,6 +11,12 @@ const store = new Store(), D = () => store.d;
 const root = document.getElementById('app');
 let tab = 'today', drill = null, filter = null;
 const live = { busy: false, error: null, game: null, part: 0, left: 0, engine: null };
+
+// ---------- signed-in copy ----------
+const cloud = new Cloud(store, joined => { if (joined) { tab = 'today'; paint(); sync(); } else if (!drill && !document.activeElement?.matches?.('input,textarea')) paint(); });
+store.onRecord = () => { cloud.sync(); };
+async function cloudSync() { const s = D().start; await cloud.sync(); if (D().user && D().start < s) sync(); }
+const googleBtn = cls => btn('Sign in with Google', async e => { e.target.disabled = true; e.target.textContent = 'Opening Google…'; try { await cloud.signIn(); } catch { e.target.disabled = false; e.target.textContent = 'Sign in with Google'; toast('This browser blocked the sign-in. Try another one.'); } }, cls);
 
 // ---------- small helpers ----------
 export function h(tagName, props = {}, ...kids) {
@@ -97,6 +104,7 @@ export async function sync() {
   paint();
   try { await work(); } catch { live.error = live.error || 'engine'; }
   live.busy = false; live.game = null; paint();
+  cloud.sync();
 }
 const pending = { start: 0, games: [] };
 
@@ -124,6 +132,7 @@ export async function more(n = 10) {
     await work();
   } catch (e) { live.error = e instanceof NetError ? e.kind : 'engine'; }
   live.busy = false; live.game = null; paint();
+  cloud.sync();
 }
 
 // ---------- what is waiting ----------
@@ -168,13 +177,15 @@ function welcome(msg) {
     try { await months(u); D().user = u; store.save(); try { navigator.storage?.persist?.(); } catch { /* not offered here */ } paint(); sync(); }
     catch (x) { note.textContent = x.kind === 'name' ? 'Chess.com has no player with that name. Check the spelling.' : ERR[x.kind] || ERR.other; b.disabled = false; b.textContent = 'Load my games'; }
   };
-  const b = h('button.main', { type: 'submit' }, 'Load my games');
+  const b = h('button.' + (cloud.ready && !cloud.on ? 'second' : 'main'), { type: 'submit' }, 'Load my games');
   const el = h('main.welcome', {}, h('div.clock.big', {}, face(0, ''), face(0, '')),
     h('h1', {}, 'Your losses are the lesson.'),
     h('p.lead', {}, 'Each game you lose becomes one position. You find the better move, and the same mistake comes back days later until you stop making it.'),
+    cloud.on ? h('p.signed', {}, `Signed in as ${cloud.email}. `, btn('Sign out', () => cloud.signOut(), 'link')) : cloud.ready && h('div.google', {}, googleBtn('main'), h('p.small', {}, 'Your results are then the same on your phone and computer.'), h('p.or', {}, 'or start without signing in')),
+    cloud.on && cloud.error === 'net' && h('p.warn', {}, 'I could not reach your saved results. ', btn('Try again', () => cloudSync(), 'link')),
     h('form', { onsubmit: go, novalidate: true }, h('label', { for: 'user' }, 'Your Chess.com username'), input, note, b),
-    h('p.small', {}, 'No password needed. Your finished games are already public on Chess.com, and your results stay on this device.'),
-    h('details', {}, h('summary', {}, 'I already use this on another device'), pasteBox()));
+    h('p.small', {}, `This page never asks for a password. Your finished games are already public on Chess.com, and ${cloud.on ? 'your results are saved under your Google account.' : 'without signing in, your results stay on this device.'}`),
+    !cloud.on && h('details', {}, h('summary', {}, 'I already use this on another device'), pasteBox()));
   return el;
 }
 
@@ -267,23 +278,31 @@ function pasteBox() {
 
 function settings() {
   const code = store.copyOut();
-  const plan = h('select', { id: 'plan', onchange: e => { D().plan = +e.target.value; store.save(); } }, [1, 2, 3, 4, 5].map(n => h('option', { value: String(n), selected: n === D().plan }, String(n))));
+  const plan = h('select', { id: 'plan', onchange: e => { D().plan = +e.target.value; D().planAt = Date.now(); store.save(); cloud.sync(); } }, [1, 2, 3, 4, 5].map(n => h('option', { value: String(n), selected: n === D().plan }, String(n))));
   return h('main.settings', {}, h('div', {},
     h('h1', {}, 'Settings'),
     h('section', {}, h('h2', {}, 'Your plan'), h('p.line', {}, h('label', { for: 'plan' }, 'Games a day'), plan)),
-    h('section', {}, h('h2', {}, 'Phone and computer'),
+    h('section', {}, h('h2', {}, 'Phone and computer'), cloud.on ? signedIn() : [
+      cloud.ready && h('div.google', {}, h('p', {}, 'Sign in and your results are the same on every device.'), h('div.btns', {}, googleBtn('main')), h('p.or', {}, 'or move them by hand')),
       h('p', {}, 'Your results are kept on each device. To match them up, copy your progress here, then bring it in on the other one. Nothing is lost if both have new results.'),
       h('div.btns', {}, btn('Copy my progress', async e => { try { await navigator.clipboard.writeText(code); toast('Copied. Now paste it on your other device.'); } catch { const t = document.getElementById('code'); t.hidden = false; t.select(); toast('Select the code and copy it.'); } }, 'second')),
-      h('textarea', { id: 'code', hidden: true, readonly: true, rows: '3', 'aria-label': 'Your progress code' }, code), pasteBox()),
+      h('textarea', { id: 'code', hidden: true, readonly: true, rows: '3', 'aria-label': 'Your progress code' }, code), pasteBox()]),
     h('section', {}, h('h2', {}, 'Keep it on your phone'),
       h('p', {}, 'On an iPhone, open this page in Safari, press Share, then "Add to Home Screen". Safari can erase what a page saved if you don\'t open it for a week. The Home Screen app is not treated that way.')),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
       h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Atkinson Hyperlegible Next. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
 }
+function signedIn() {
+  const e = cloud.error;
+  return [h('p', {}, `Signed in as ${cloud.email}. `, btn('Sign out', () => { cloud.signOut(); toast('Signed out. Your results are still on this device.'); }, 'link')),
+    e && e.user ? h('p.warn', {}, `This Google account holds the results of ${e.user}, not ${D().user}. Sign out, or erase this device and sign in again.`)
+      : e ? h('p.warn', { role: 'alert' }, 'I could not reach your saved results. New ones are kept on this device and sent later. ', btn('Try again', () => cloudSync(), 'link'))
+      : h('p.quiet', {}, cloud.busy || !cloud.synced ? 'Matching your results…' : `Matched with your other devices at ${clockTime(cloud.synced)}.`)];
+}
 function confirmErase() {
-  const d = h('dialog', {}, h('h2', {}, 'Erase everything on this device?'), h('p', {}, 'Your username, results and dates will go. Your games on Chess.com are not touched. This can\'t be undone.'),
-    h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); store.clear(); tab = 'today'; paint(); }, 'danger solid')));
+  const d = h('dialog', {}, h('h2', {}, 'Erase everything on this device?'), h('p', {}, 'Your username, results and dates will go. ' + (cloud.on ? 'You will be signed out, and the results saved under your Google account stay there.' : 'Your games on Chess.com are not touched. This can\'t be undone.')),
+    h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); if (cloud.on) cloud.signOut(); store.clear(); tab = 'today'; paint(); }, 'danger solid')));
   root.append(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 }
 function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body.append(e); setTimeout(() => e.remove(), 3500); }
@@ -374,7 +393,13 @@ function odds(a, b) { const t = h('span.track', { 'aria-hidden': 'true' }), x = 
 
 // ---------- start ----------
 addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && D().user && Date.now() - D().checked > 60000) sync(); });
-export const ui = { get drill() { return drill; }, store, live, setTab: t => { tab = t; paint(); } };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
+addEventListener('online', () => cloudSync());
+export const ui = { get drill() { return drill; }, store, live, cloud, setTab: t => { tab = t; paint(); } };
 paint(); sync();
+(async () => {
+  const back = await cloud.finish();
+  if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
+  await cloud.look(); if (cloud.on) { if (!drill) paint(); await cloudSync(); }
+})();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

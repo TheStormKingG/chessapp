@@ -15,7 +15,9 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     page.on('pageerror', (e) => errors.push(e.message));
     const now = new Date(), m = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
     await page.route('https://api.chess.com/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: r.request().url().endsWith('archives') ? { archives: [`https://api.chess.com/pub/player/tester/games/${m}`] } : { games: [game] } }));
+    await page.route('https://*.supabase.co/**', (r) => r.fulfill({ headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json: { external: { google: true } } }));
     await page.goto('./trainer/');
+    await expect(page.getByRole('button', { name: 'Sign in with Google' })).toBeVisible();
     await page.getByLabel('Your Chess.com username').fill('tester');
     await page.getByRole('button', { name: 'Load my games' }).click();
     await page.getByRole('button', { name: 'Review your loss' }).click({ timeout: 60_000 });
