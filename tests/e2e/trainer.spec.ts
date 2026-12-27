@@ -21,7 +21,9 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     await page.getByLabel('Your Chess.com username').fill('tester');
     await page.getByRole('button', { name: 'Load my games' }).click();
     await page.getByRole('button', { name: 'Review your loss' }).click({ timeout: 60_000 });
+    const settled = () => page.waitForFunction(() => document.getAnimations().every((m) => m.playState !== 'running'));
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Find the better move');
+    await settled(); // The board grows into place.
     const board = await page.locator('.board').boundingBox();
     expect(board!.width).toBeGreaterThan(size.width < 800 ? 380 : 500);
     expect(Math.abs(board!.width - board!.height)).toBeLessThan(2);
@@ -39,7 +41,7 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       if (page.viewportSize()!.width < 820) expect(w.y).toBeGreaterThanOrEqual(s.y + s.height);
       return [b.width, t.y, s.y, s.height, (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!.x];
     };
-    await page.waitForFunction(() => document.getAnimations().every((m) => m.playState !== 'running'));
+    await settled();
     const first = await inOrder();
     for (const line of ['Better move', 'Your game']) {
       await page.getByRole('button', { name: line }).click();
