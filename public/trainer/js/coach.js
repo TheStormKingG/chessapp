@@ -134,6 +134,7 @@ export function notice(x) {
     else if (t && L && L.net >= 2 && L.won.length && !L.promo) { out.push(`${T} had a hidden threat. If you did nothing, ${T} would start with ${say(t)} and win ${haul(L)}.`); arrows.push([t.from, t.to, 'bad']); }
   }
   // Something of his own to win.
+  const want = out.length ? out.join(' ') : 'Nothing urgent. No capture of theirs wins a piece right now.', had = out.length;
   const b = freeCaptures(x.fen).find(f => uci(f.m) === x.best.u);
   if (x.mateIn) out.push(x.mateIn === 1 ? 'You had checkmate on the board.' : `${T}'s king was open to a forced checkmate.`);
   else if (b) {
@@ -151,11 +152,11 @@ export function notice(x) {
     if (!out.length) out.push(`Nothing of yours could be taken for free${freeCaptures(x.fen).length ? '' : ', and nothing of theirs could either'}. ${could ? `The move to watch was ${say(could)}.` : `The question was which move keeps it that way.`}`);
     if (could && !arrows.length) arrows.push([could.from, could.to, 'bad']);
   }
-  return { text: out.join(' '), arrows };
+  return { text: out.join(' '), arrows, want: had || x.mateIn || b ? want : out.join(' ') };
 }
 
 // Why a move goes wrong. `base` is what facts.js found: the kind of mistake and the first sentence.
-export function wrong(fen, u, line, mate, kind, base, best) {
+export function wrong(fen, u, line, mate, kind, base, best, far = null) {
   const m = tryPlay(new Chess(fen), u); if (!m || !line.length) return base;
   const me = m.color, T = side(other(me)), after = m.after, r = tryPlay(new Chess(after), line[0]); if (!r) return base;
   const out = [], took = m.captured ? VALUE[m.captured] : 0;
@@ -194,7 +195,7 @@ export function wrong(fen, u, line, mate, kind, base, best) {
     return out.join(' ');
   }
   const L = playLine(after, line);
-  out.push(kind === 'slow' ? `No piece is lost right away. ${T}'s best answer is ${say(r)}.` : kind === 'pawn' ? `${T} plays ${say(r)}. With best play you lose a pawn.` : base);
+  out.push(kind === 'slow' ? `${r.captured ? `Once the trades are done no piece is lost, but ${T} comes out better.` : 'No piece is lost right away.'} ${T}'s best answer is ${say(r)}.` : kind === 'pawn' ? `${T} plays ${say(r)}. With best play you lose a pawn.` : base);
   if (kind === 'trick' && L && !base.includes('at the same time')) {
     const i = L.steps.slice(0, L.quiet).findIndex((q, k) => k > 0 && q.color !== me && q.captured && VALUE[q.captured] >= 3);
     if (i > 0) { const q = L.steps[i], w = i === 2 ? 'on the next move' : `${word(i / 2)} moves later`; out.push(`${r.san.includes('+') ? 'You have to answer the check, and ' : `The piece that falls is your ${NAME[q.captured]}: `}${T} takes ${r.san.includes('+') ? `your ${NAME[q.captured]}` : 'it'} on ${q.to} ${w} (${q.san}).`); }
@@ -202,7 +203,7 @@ export function wrong(fen, u, line, mate, kind, base, best) {
   if (kind === 'pawn' && L) { const q = L.steps.slice(0, L.quiet).find(k => k.color !== me && k.captured === 'p'); if (q && q !== L.steps[0]) out.push(`The pawn that goes is the one on ${q.to} (${q.san}).`); }
   if (kind === 'slow' || kind === 'pawn') {
     const seen = r.captured && kind === 'pawn' ? [] : does(after, line[0], me).filter(d => ['mates', 'threat', 'escapes', 'removes', 'blocks', 'guards', 'develops', 'castles', 'file', 'active', 'runs'].includes(d.key)).slice(0, 1).map(d => d.text.replace(/^It (gets|takes|threatens|stands|guards|brings|puts)/, 'That move $1')), more = drift(fen, u, line).slice(0, 2 - seen.length);
-    out.push(...seen, ...more); if (!seen.length && !more.length) out.push('From there your position gets harder to hold.');
+    out.push(...seen, ...more); if (far) out.push(far.text); else if (!seen.length && !more.length) out.push('From there your position gets harder to hold.');
   }
   return out.join(' ');
 }
@@ -223,8 +224,9 @@ export function drift(fen, u, line) {
 }
 
 // What the game's punishing reply runs into after the better move.
-function nowFails(x) {
+export function nowFails(x) {
   const b = tryPlay(new Chess(x.fen), x.best.u), g = tryPlay(new Chess(x.fen), x.played.u), r = g && x.bad.line[0] && tryPlay(new Chess(g.after), x.bad.line[0]);
+  if (b && r && b.captured && b.to === r.from) return `It takes the ${NAME[r.piece]} that would have played ${r.san}.`;
   if (!b || !r || (r.captured && (r.to === g.to || r.to === b.from))) return '';
   const T = side(other(x.color)), c = new Chess(b.after);
   const t = c.get(r.from)?.type === r.piece && c.get(r.from)?.color === r.color && !!c.get(r.to) === !!r.captured ? tryPlay(c, x.bad.line[0]) : null;
@@ -237,8 +239,8 @@ function nowFails(x) {
   return '';
 }
 
-// Why the better move is better.
-export function right(x) {
+// Why the better move is better. `far` is what differs once both moves are played on, when that is known.
+export function right(x, far = null) {
   const m = tryPlay(new Chess(x.fen), x.best.u), T = side(other(x.color));
   const c = new Chess(m.after);
   if (c.isCheckmate()) return `${cap(say(m).replace(', checkmate', ''))} is checkmate. ${trapped(c.fen(), false)}`;
@@ -248,7 +250,7 @@ export function right(x) {
   const win = base.slice(1).filter(s => /is free\.|gave up only|With best play you win/.test(s)); out.push(...win);
   if (win.some(s => /is free\./.test(s))) out.push(`That is ${pts(VALUE[m.captured])} for nothing.`);
   const facts = does(x.fen, x.best.u, x.color).filter(d => d.key !== 'trade' || !win.length), fail = nowFails(x);
-  out.push(...facts.slice(0, win.length ? 1 : 2).map(d => d.text));
+  out.push(...facts.slice(0, win.length ? 1 : 2).map(d => d.text + (d.key === 'active' ? ' The more squares a piece reaches, the more it can attack and guard at once.' : d.key === 'file' ? ' From there it can go into their side of the board.' : '')));
   if (fail && (x.kind !== 'missed' || !win.length)) out.push(fail);
   if (out.length === 1 && x.more?.ours) {
     const p = passTurn(m.after), t = p && tryPlay(new Chess(p), x.more.ours.line[0]), L = p && playLine(p, x.more.ours.line);
@@ -256,7 +258,9 @@ export function right(x) {
   }
   if (out.length === 1 && m.san.includes('+')) out.push(`The check comes first, so ${T} has to answer it.`);
   if (out.length < 3 && !takers(new Chess(m.after), m.to).length && !'k'.includes(m.piece) && ['walked', 'ignored'].includes(x.kind)) out.push(`On ${m.to} nothing can take it.`);
-  if (out.length < 2) out.push(`It keeps your chances at about ${x.before} in 100, and ${x.played.san} left you about ${x.after}.`);
+  if (out.length < 2 && x.kind === 'walked') out.push(`The move itself is quiet. What matters more is what it avoids: your ${NAME[tryPlay(new Chess(x.fen), x.played.u).piece]} stays on the board.`);
+  if (out.length < 2 && far) out.push('Nothing changes at once, but it pays off later, as the next part shows.');
+  if (out.length < 2) out.push("I can't point to one clear reason on the board. The difference only shows many moves later, so don't try to memorize this move.");
   return out.join(' ');
 }
 

@@ -35,10 +35,13 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     await expect(page.locator('.air .good')).toHaveCount(1);
     await page.getByRole('button', { name: 'Show me' }).click();
     await expect(page.getByRole('heading', { name: /^Why \S+ works$/ })).toBeVisible();
-    // The bar, the switch and the step buttons sit right under the board, all in sight at once, and stay put.
+    // Five questions answered, and no chances in numbers.
+    await expect(page.locator('.five li')).toHaveCount(5);
+    await expect(page.locator('main')).not.toContainText(/out of 100|in 100|chances/i);
+    // The words on how he stood, the switch and the step buttons sit right under the board, all in sight at once, and stay put.
     const spot = async (sel: string) => (await page.locator(sel).boundingBox())!;
     const inOrder = async () => {
-      const b = await spot('.board'), o = await spot('.view .odds'), t = await spot('.view .seg'), s = await spot('.view .steps'), w = await spot('.why.good');
+      const b = await spot('.board'), o = await spot('.view .stood'), t = await spot('.view .seg'), s = await spot('.view .steps'), w = await spot('.why.good');
       expect(b.y).toBeGreaterThanOrEqual(0);
       expect(o.y).toBeGreaterThanOrEqual(b.y + b.height);
       expect(t.y).toBeGreaterThanOrEqual(o.y + o.height);
@@ -66,7 +69,24 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       await inOrder();
     }
     await page.setViewportSize(size);
+    // A lesson opens from the answer, plays its example through, and leads back to the same answer.
+    const said = await page.locator('.five').textContent();
+    await page.getByRole('button', { name: 'Open this lesson' }).click();
+    const step = page.getByRole('button', { name: 'Next', exact: true });
+    while (await step.isEnabled()) await step.click();
+    await page.getByRole('button', { name: 'Back to your game' }).first().click();
+    expect(await page.locator('.five').textContent()).toBe(said);
     await page.screenshot({ path: `test-results/trainer-${size.name}.png`, fullPage: true });
+    // Every lesson opens and fits the screen.
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Lessons', exact: true }).click();
+    await expect(page.locator('.lessons .row')).toHaveCount(21);
+    for (let i = 0; i < 21; i++) {
+      await page.locator('.lessons .row').nth(i).click();
+      await expect(page.locator('.lesson .cap')).not.toBeEmpty();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.getByRole('button', { name: 'All lessons' }).click();
+    }
     expect(errors).toEqual([]);
   });
 }

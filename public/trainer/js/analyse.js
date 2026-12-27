@@ -78,10 +78,10 @@ export async function analyse(engine, game, progress = () => {}) {
     };
   }
   progress(1);
-  const s = Math.round(spare);
-  const note = game.how === 'timeout' ? `You ran out of time. The computer gave you about ${s} chances in 100 when your clock hit zero.`
-    : game.how === 'abandoned' ? `Chess.com ended the game because you left or lost your connection. The computer gave you about ${s} chances in 100 at that point.`
-    : game.how === 'resigned' && s >= 30 ? `You resigned with about ${s} chances in 100 left. The computer thinks this one was still a game.`
+  const s = Math.round(spare), stood = s >= 85 ? 'you were winning' : s >= 62 ? 'you were better' : s >= 39 ? 'the game was about level' : s >= 16 ? 'you were worse' : 'you were losing';
+  const note = game.how === 'timeout' ? `You ran out of time. When your clock hit zero, ${stood}.`
+    : game.how === 'abandoned' ? `Chess.com ended the game because you left or lost your connection. At that point ${stood}.`
+    : game.how === 'resigned' && s >= 30 ? `You resigned, but the game was not lost yet.`
     : `There was no single big mistake. The game slipped away a little at a time.`;
   return { ...base, kind: 'none', note, finalFen: moves[moves.length - 1].after };
 }

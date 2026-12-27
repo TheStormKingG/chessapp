@@ -90,7 +90,7 @@ export function whyBad(fen, u, line, mate, bestInfo) {
 }
 
 // Their answer attacks two of his pieces with one piece, and the engine's line then takes one of them with it.
-function fork(after, line) {
+export function fork(after, line) {
   if (line.length < 3) return null;
   const c = new Chess(after), them = c.turn(), me = other(them);
   const r = tryPlay(c, line[0]); if (!r) return null;
@@ -141,7 +141,6 @@ export function whyBest(fen, line, mate, kind, before, after) {
     if (kind === 'mate') out.push('It avoids the checkmate.');
     else if (['walked', 'ignored', 'opened'].includes(kind) && !open.length) out.push(`After it, ${T} has no capture that wins a piece.`);
     else if (['trick', 'pawn'].includes(kind) && L && L.net - took <= 0) out.push('With best play after it, you lose nothing.');
-    else if (before != null) out.push(`It keeps your chances at about ${before} in 100. Your game move left you ${after}.`);
   }
   return { wins, text: out.join(' ') };
 }
