@@ -1,7 +1,7 @@
 // Draws the trainer's screens in WebKit at iPhone size and in Chromium at computer size, for a look before publishing.
 // Pictures go to test-results/shots. With PRINT=1 they are also written to the log, as text.
 import { chromium, devices, webkit } from '@playwright/test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 
