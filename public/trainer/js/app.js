@@ -484,7 +484,7 @@ function lessons() {
   const seen = byIdea(), top = Object.entries(seen).filter(([k]) => IDEAS[k]?.fen).sort((a, b) => b[1].length - a[1].length)[0], first = top && top[1].length > 1 ? top[0] : 'routine';
   const item = ([k, i]) => { const n = seen[k]?.length; return h('li', {}, h('button.row', { type: 'button', onclick: () => openLesson(k) }, miniBoard(i.fen, i.fen.includes(' b ')), h('span.txt', {}, h('b.wrap', {}, i.name), h('span', {}, i.rule), n && h('span.tag.new', {}, inLosses(n))))); };
   return h('main.lessons', {},
-    h('section.hero', {}, h('h1', {}, 'Learn the ideas'), h('p.lead', {}, first === 'routine' ? 'Short lessons on how to think, how pieces get won, and what to do when nothing is hanging. Start with the first one.' : `The idea that has cost you the most so far is "${IDEAS[first].name}". It was behind ${plural(top[1].length, 'loss')} you reviewed.`), btn(first === 'routine' ? 'Start the first lesson' : 'Open that lesson', () => openLesson(first), 'main')),
+    h('section.hero', {}, h('h1', {}, 'Learn the ideas'), h('p.lead', {}, first === 'routine' ? 'Short lessons on how to think, how pieces get won, and what to do when nothing is hanging. Start with the first one.' : `The idea that has cost you the most so far is “${IDEAS[first].name}”. It was behind ${plural(top[1].length, 'loss')} you reviewed.`), btn(first === 'routine' ? 'Start the first lesson' : 'Open that lesson', () => openLesson(first), 'main')),
     h('div.side', {}, GROUPS.map(([g, title]) => h('section', {}, h('h2', {}, title), h('ul.list', {}, Object.entries(IDEAS).filter(([, i]) => i.group === g).map(item))))));
 }
 // `back` is true when he came from a drill and goes back to it.

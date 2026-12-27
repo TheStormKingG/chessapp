@@ -51,11 +51,11 @@ async function draw(name, type, device, scheme) {
   await page.getByRole('button', { name: 'Give me a hint' }).waitFor(); await page.waitForTimeout(600); await shot('ask');
   await press('Give me a hint'); await page.waitForTimeout(700); await shot('hint');
   await press('Show me'); await page.waitForTimeout(60); await hold(420); await shot('answer-moving'); await play(); await page.waitForTimeout(1500); await shot('answer'); await shot('answer-full', true);
-  await press('Show on the board: What is loose?'); await page.waitForTimeout(900); await shot('answer-loose');
+  await press('Show on the board: What is loose?'); await page.waitForTimeout(900); await shot('answer-loose'); await page.evaluate(() => scrollTo(0, 900)); await page.waitForTimeout(300); await shot('answer-reading');
   await press('Open this lesson'); await page.waitForTimeout(1000); await shot('lesson-in-drill'); await press('Next'); await page.waitForTimeout(800); await shot('lesson-step'); await page.locator('.quit').click(); await page.waitForTimeout(500); await shot('back-in-drill');
   await press('Your game'); await press('Next'); await page.waitForTimeout(400); await press('Next'); await press('Back'); await page.waitForTimeout(600); await shot('answer-game'); await shot('answer-game-full', true);
   // A move by hand: the best one, then the verdict.
-  const x = newest[1]; await page.getByRole('button', { name: 'Next loss' }).click(); await page.waitForTimeout(700);
+  const x = newest[1]; await page.getByRole('button', { name: 'Next loss' }).click(); await page.waitForTimeout(900); await shot('ask-2');
   await page.locator(`[data-sq=${x.played.u.slice(0, 2)}]`).click(); await page.waitForTimeout(600); await shot('picked');
   await page.locator(`[data-sq=${x.played.u.slice(2, 4)}]`).click(); await page.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 40000 }); await page.waitForTimeout(1300); await shot('wrong');
   await page.getByRole('button', { name: 'Try again' }).click();

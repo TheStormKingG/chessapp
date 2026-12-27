@@ -7,7 +7,7 @@ export const IDEAS = {
   routine: { group: 'think', name: 'Five questions before every move',
     what: 'Strong players do not see everything at once. They ask the same few questions in the same order, so nothing gets skipped.',
     why: 'Most games at your level are lost to one careless move, not to a lack of clever ones. A fixed order catches the danger first, then looks for a win, and only then makes a plan.',
-    spot: 'What do they want? What is loose? What can I force? What is my plan? What will they answer?',
+    spot: 'Say them to yourself in this order: What do they want? What is loose? What can I force? What is my plan? What will they answer?',
     use: 'Ask the first and the last on every single move. They take a few seconds and save the most games. Ask all five when a piece is under attack or when you are about to take something.',
     rule: 'Ask what they want before you look at what you want.',
     fen: 'r1bqkb1r/pppp1ppp/2n2n2/4p1N1/2B1P3/8/PPPP1PPP/RNBQK2R b KQkq - 5 4', arrows: [['g5', 'f7', 'bad'], ['c4', 'f7', 'bad']],

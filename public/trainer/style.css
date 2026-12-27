@@ -191,7 +191,9 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
   h1 { font-size: 52px; line-height: 1.02; } .lead { font-size: 19px; }
   .today .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 56px 72px; margin-top: 34px; padding-top: 44px; border-top: 1px solid var(--rule); }
   .mistakes { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 80px; align-items: start; padding-top: 18px; } .mistakes .side { margin-top: 26px; } .mistakes h1, .settings h1, .lessons h1 { font-size: 44px; }
-  .lessons .hero { gap: 14px; padding: 18px 0 10px; } .lessons .hero .main { width: auto; align-self: flex-start; padding: 14px 34px; } .lessons .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 72px; }
+  .lessons .hero { gap: 14px; padding: 18px 0 10px; } .lessons .hero .main { width: auto; align-self: flex-start; padding: 14px 34px; } .lessons .side { display: block; columns: 2; column-gap: 72px; } .lessons .side section { break-inside: avoid; padding-bottom: 48px; }
+  /* The board stays in sight while he reads beside it. */
+  .bcol { position: sticky; top: 14px; }
   .drill { padding: 0 32px 28px; } .dtop { padding: 0; min-height: 60px; margin-left: -6px; } .ask { min-height: 0; padding: 0 0 16px; font-size: 28px; line-height: 1.15; } .ask .icon { width: 30px; height: 30px; }
   .dcols { display: flex; gap: 48px; align-items: flex-start; } .bcol { flex: none; width: max(280px, min(600px, calc(100vh - 255px), calc(100vw - 412px))); } .pcol { flex: 1; min-width: 300px; padding: 0; }
   .view { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 0 0; } .view .stood { flex: 0 0 100%; } .view .seg { flex: none; white-space: nowrap; } .view .steps { flex: 1 1 0; min-width: 0; } .view .seg button { padding: 0 14px; min-height: 40px; } .view .second { padding: 8px 14px; }

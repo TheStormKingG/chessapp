@@ -141,7 +141,7 @@ export function think(x) {
   }
   A.push({ text: q.join(' '), arrows: [] });
   const p = plan(x); F.push(...p.facts);
-  const first = x.mateIn || x.kind === 'slow' || x.kind === 'pawn' ? '' : x.kind === 'missed' ? 'Take what is there first. After that: ' : 'Deal with the danger first. After that: ';
+  const first = x.mateIn || x.kind === 'slow' || x.kind === 'pawn' ? '' : x.kind === 'missed' ? 'Take what is there first, then think about this. ' : 'Deal with the danger first, then think about this. ';
   A.push({ text: first + p.text, arrows: [], idea: p.idea });
   // The answer to his move against the answer to the better one.
   const r = x.bad.line[0] && tryPlay(new Chess(after(x.fen, x.played.u)), x.bad.line[0]), b = new Chess(after(x.fen, x.best.u)), e = [];
