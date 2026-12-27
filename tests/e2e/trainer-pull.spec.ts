@@ -50,7 +50,7 @@ const drag = (page: Page, on: string, dy: number) => page.evaluate(({ on, dy }) 
   };
   fire('touchstart', y);
   for (let k = 1; k <= 8; k++) fire('touchmove', y + (dy * k) / 8);
-  const high = document.querySelector('.pull')!.getBoundingClientRect().height;
+  const high = parseFloat(document.querySelector<HTMLElement>('.pull')!.style.height) || 0;
   fire('touchend', y + dy);
   return high;
 }, { on, dy });
@@ -156,10 +156,14 @@ test('a real finger can pull, and can still scroll', async () => {
     };
     await swipe(500, -300);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(150);
+    // Let the page stop gliding first, or it moves on from the top again.
+    await expect.poll(async () => { const a = await page.evaluate(() => scrollY); await page.waitForTimeout(300); return (await page.evaluate(() => scrollY)) - a; }).toBe(0);
     await page.evaluate(() => { scrollTo(0, 0); });
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     version = 2;
+    await mark(page);
     await swipe(60, 260);
+    await expect.poll(() => same(page), { timeout: 40_000 }).toBe(false);
     await expect(page.getByText('You have the newest version.')).toBeVisible({ timeout: 40_000 });
   } finally {
     await browser.close();
