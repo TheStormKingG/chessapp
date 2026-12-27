@@ -174,7 +174,7 @@ export function wrong(fen, u, line, mate, kind, base, best, far = null) {
     else if (ex.length === 2) out.push(`You can take back, but you only get a ${NAME[r.piece]} for it.`);
     else out.push(`You can take back with the ${NAME[ex[1].piece]}, and then ${T} takes again with the ${NAME[ex[2].piece]} from ${ex[2].from}.`);
     const lost = ex.filter(q => q.color !== me).map(q => q.captured), got = [...(m.captured ? [m.captured] : []), ...ex.filter(q => q.color === me).map(q => q.captured)];
-    const bill = l => and(l.map(q => `a ${NAME[q]} (${VALUE[q]})`));
+    const bill = l => and([...new Set(l)].map(q => { const k = l.filter(z => z === q).length; return k === 1 ? `a ${NAME[q]} (${VALUE[q]})` : `${word(k)} ${NAME[q]}s (${k * VALUE[q]})`; }));
     if (!ex.some(q => q.promotion) && !m.promotion) out.push(`Count it: you give up ${bill(lost)} and get ${got.length ? bill(got) : 'nothing'}.`);
     if (kind === 'walked') out.splice(1, 0, `${T} had ${m.to} covered with ${names(hit)}.`);
     if (kind === 'ignored') out.push(`That ${n} was under attack before your move, and ${m.san} did nothing about it.`);
@@ -230,6 +230,7 @@ export function nowFails(x) {
   if (!b || !r || (r.captured && (r.to === g.to || r.to === b.from))) return '';
   const T = side(other(x.color)), c = new Chess(b.after);
   const t = c.get(r.from)?.type === r.piece && c.get(r.from)?.color === r.color && !!c.get(r.to) === !!r.captured ? tryPlay(c, x.bad.line[0]) : null;
+  if (!t && b.to === r.to && tryPlay(new Chess(b.after), x.bad.line[0])) return '';        // the square can still be taken
   if (!t && b.to === r.to) return `It gets to ${b.to} before ${T} can.`;
   if (!t) return `After it, ${T} no longer has ${r.san}.`;
   if (r.san.includes('#') && c.isCheckmate()) return '';

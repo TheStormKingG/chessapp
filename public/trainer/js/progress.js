@@ -12,7 +12,7 @@ export const SIZE = 8, ENOUGH = 8, TREND = 24;          // drills a day, answers
 const FIRST = 850, EASY = 150;                          // where he starts, and how far below his level a drill is picked (about 7 in 10 right)
 const PATTERN = ['lead', 'next', 'lead', 'check', 'lead', 'next', 'lead', 'check'];
 
-const isNew = t => t[9] === 1 && t[3] !== 'loss', worth = t => (t[5] === 2 ? 1 : t[5] === 1 ? 0.3 : 0);
+const isNew = t => t[9] === 1 && t[3] !== 'loss', worth = t => (t[5] === 2 ? 1 : 0);       // only a first try with no help is proof
 // How often someone at level `a` gets a drill of difficulty `d` right. A yes or no question can be guessed.
 export const odds = (a, d, how) => { const p = 1 / (1 + 10 ** ((d - a) / 400)); return how === 'safe' ? 0.35 + 0.65 * p : p; };
 

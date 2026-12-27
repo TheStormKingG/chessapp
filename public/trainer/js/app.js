@@ -332,7 +332,7 @@ function drillsPage() {
         btn(over ? 'Do one more' : done.length ? 'Go on' : 'Start', () => practise(root.querySelector('.table .mini')), over ? 'second' : 'main'))),
     h('div.side', {},
       f?.note && h('section.note', {}, h('h2', {}, `My note, ${dayName(f.at)}`), h('p', {}, f.note)),
-      h('section.lead_', {}, h('h2', {}, 'How you are doing'), h('p.quiet', {}, judged ? 'Counted only from positions you had never seen before, so remembering an answer does not count.' : 'Nothing to judge yet. After about a week of drills this page shows what needs work, what is improving and what is holding up.')),
+      h('section.lead_', {}, h('h2', {}, 'How you are doing'), h('p.quiet', {}, judged ? 'Counted only from positions you had never seen before. A full dot is right first time, a half dot is right with help, and an empty one is a miss.' : 'Nothing to judge yet. After about a week of drills this page shows what needs work, what is improving and what is holding up.')),
       groups.map(g => h('section.group.' + g.key, {}, h('h2', {}, g.title), h('ul.ideas', {}, g.items.map(i => h('li', {}, h('button', { type: 'button', onclick: () => openLesson(i.id), 'aria-label': `Open the lesson on ${i.name}` }, h('b', {}, i.name), i.tag && h('span.tag' + (i.trend === 'up' ? '.ok' : i.trend === 'down' ? '.low' : ''), {}, i.tag), i.dots.length > 0 && h('span.dots', { 'aria-hidden': 'true' }, i.dots.map(v => h('i' + (v === 2 ? '.yes' : v === 1 ? '.half' : '.no')))), h('span.how_', {}, i.text))))))),
       h('p.small', {}, 'Drills cover ideas that have a clear right answer. Slower ideas, like pawn play or making a plan, you practise on your own losses, under Mistakes.')));
 }
@@ -532,7 +532,7 @@ function show(was) {
     deal(
       cap_,
       how === 'good' && h('section.why.good', {}, h('h2', {}, icon('good'), `What ${san} does`), h('p', {}, also(x, st.done.u || ''), ` The computer likes ${bm.san} a little better, and yours is about as good.`)),
-      h('section.why.see.idea', {}, h('h2', {}, icon('lessons'), idea.name), h('p', {}, idea.what), idea.why && h('p', {}, idea.why), idea.fen && btn('Open this lesson', () => { st.spent = Date.now() - st.t0; openLesson(id, true); }, 'link')),
+      h('section.why.see.idea', {}, h('h2', {}, icon('lessons'), idea.name), h('p', {}, idea.what), idea.why && (own || D().tries.filter(t => t[2] === x.train).length <= 3) && h('p', {}, idea.why), idea.fen && btn('Open this lesson', () => { st.spent = Date.now() - st.t0; openLesson(id, true); }, 'link')),
       x.ask === 'no' ? [bad_, good_] : [good_, bad_],
       !own && [h('p.habit', {}, h('b', {}, 'Next time: '), idea.rule), h('p.back', {}, h('b', {}, 'Why you got this one: '), why_), nextBtn()],
       h('section.why.see.think', {}, h('h2', {}, icon('eye'), 'How to think it through'), h('p', {}, 'The same five questions work on every move. Here is what they find in this position.'),

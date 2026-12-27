@@ -14,7 +14,7 @@ export class Bank {
     if (this.made.has(id)) return this.made.get(id); const r = this.rows.get(id); if (!r) return null;
     const [, idea, how, d, fen, ask, real, last, ok, played, good, bad, mateIn, mateBy, before, after, tl, tm, ol, om, proof] = r, G = list(good), B = list(bad), info = whyBest(fen, G, mateIn || null), w = whyBad(fen, played, B, mateBy || null, info);
     const x = { id, drill: true, how, ask, real: !!real, d, fen, color: fen.split(' ')[1], last: last ? { from: last.slice(0, 2), to: last.slice(2, 4), san: last.slice(5) } : null, played: { u: played, san: san(fen, played) }, best: { u: G[0], san: san(fen, G[0]) }, ok: list(ok), mateIn: mateIn || null, before, after,
-      kind: w.kind, mateBy: mateBy || null, bad: { text: w.text, line: B }, good: { text: whyBest(fen, G, mateIn || null, w.kind).text, line: G }, more: { v: 1, threat: tl ? { line: list(tl), mate: tm || null } : null, ours: ol ? { line: list(ol), mate: om || null } : null }, proof: list(proof), train: idea };
+      kind: w.kind, mateBy: mateBy || null, bad: { text: w.text, line: B, show: w.show }, good: { text: whyBest(fen, G, mateIn || null, w.kind).text, line: G }, more: { v: 1, threat: tl ? { line: list(tl), mate: tm || null } : null, ours: ol ? { line: list(ol), mate: om || null } : null }, proof: list(proof), train: idea };
     this.made.set(id, x); return x;
   }
 }
