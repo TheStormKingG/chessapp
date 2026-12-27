@@ -32,6 +32,9 @@ function fit(list, mid) {
   return best;
 }
 
+// How much a stretch of answers can tell about his level. Yes or no questions tell less, because they can be guessed.
+function told(list, a) { let n = 1 / 300 ** 2; for (const t of list) { const q = 1 / (1 + 10 ** ((t[4] - a) / 400)), p = odds(a, t[4], t[3]), up = (t[3] === 'safe' ? 0.65 : 1) * q * (1 - q) * Math.LN10 / 400; n += up * up / (p * (1 - p)); } return n; }
+
 // Everything known about each idea. games = finished games, newest first: { end, result, idea }.
 export function standingOf(tries, games, focus = null) {
   const by = Object.fromEntries(DRILLED.map(i => [i, []])), all = [...tries].sort((a, b) => a[1] - b[1]);
@@ -47,7 +50,10 @@ export function standingOf(tries, games, focus = null) {
     const g = { all: count(losses), of: losses.length, ten: count(ten), tenOf: ten.length, before: count(before), beforeOf: before.length };
     let state = 'early'; if (n >= ENOUGH) state = a >= 1150 && right >= 6 && g.ten <= 2 ? 'solid' : a < 1000 || right <= 4 ? 'work' : 'fair';
     let trend = 'early', change = 0;
-    if (n >= TREND) { const k = Math.min(24, Math.floor(n / 2)), sure = 160 * Math.sqrt(24 / k), mid = fit(l.slice(-2 * k), 950); change = fit(l.slice(-k), mid) - fit(l.slice(-2 * k, -k), mid); trend = change >= sure ? 'up' : change <= -sure ? 'down' : 'flat'; }      // the fewer the answers, the bigger the change has to be
+    if (n >= TREND) {
+      const k = Math.min(24, Math.floor(n / 2)), old = l.slice(-2 * k, -k), late = l.slice(-k), mid = fit(l.slice(-2 * k), 950), sure = Math.max(110, 1.7 * Math.sqrt(1 / told(old, mid) + 1 / told(late, mid)));
+      change = fit(late, mid) - fit(old, mid); trend = change >= sure ? 'up' : change <= -sure ? 'down' : 'flat';      // a change has to be bigger than luck would explain
+    }
     const need = (0.55 * ((weight[i] || 0) / (sum || 1)) / top + 0.45 * Math.max(0, Math.min(1, (1300 - a) / 600))) * (state === 'solid' ? 0.4 : 1);
     out[i] = { id: i, n, level: a, last: last.length, right, state, trend, change, games: g, need, at: n ? l[n - 1][1] : 0, stuck: n >= TREND && trend !== 'up' && state === 'work' };
   }
