@@ -220,8 +220,8 @@ function shell() {
 function table(l, under, onclick, label) {
   const x = l?.x, b = miniBoard(x ? x.fen || x.finalFen || START : START, x?.color === 'b', x?.fen && x.last ? [x.last.from, x.last.to] : []);
   if (l) b.dataset.id = x.id;
-  const cls = 'table.under' + Math.min(2, Math.max(0, under - 1));
-  return onclick ? h('button.' + cls, { type: 'button', 'aria-label': label, onclick: () => onclick(b) }, b) : h('div.' + cls, {}, b);
+  const ring = h('i.ring', { 'aria-hidden': 'true' }), cls = 'table.under' + Math.min(2, Math.max(0, under - 1));
+  return onclick ? h('button.' + cls, { type: 'button', 'aria-label': label, onclick: () => onclick(b) }, ring, b) : h('div.' + cls, {}, ring, b);
 }
 
 function welcome(msg) {

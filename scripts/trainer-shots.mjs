@@ -46,6 +46,7 @@ async function draw(name, type, device, scheme) {
 
   await page.goto(origin); await page.waitForTimeout(900); await shot('welcome');
   await put([]); await page.reload(); await page.waitForTimeout(1600); await shot('today'); await shot('today-full', true);
+  console.log(name, 'frames in a second:', await page.evaluate(() => new Promise((ok) => { let n = 0; const end = performance.now() + 1000, f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else ok(n); }; requestAnimationFrame(f); })));
   await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(70);
   console.log(name, 'moving parts:', await hold(130)); await shot('morph-1'); await hold(220); await shot('morph-2'); await play(); await page.waitForTimeout(700);
   await shot('ask');
