@@ -28,6 +28,31 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Show me' }).click();
     await expect(page.getByText('Why it works')).toBeVisible();
+    // The bar, the switch and the step buttons sit right under the board, all in sight at once, and stay put.
+    const spot = async (sel: string) => (await page.locator(sel).boundingBox())!;
+    const inOrder = async () => {
+      const b = await spot('.board'), o = await spot('.view .odds'), t = await spot('.view .seg'), s = await spot('.view .steps'), w = await spot('.why.good');
+      expect(b.y).toBeGreaterThanOrEqual(0);
+      expect(o.y).toBeGreaterThanOrEqual(b.y + b.height);
+      expect(t.y).toBeGreaterThanOrEqual(o.y + o.height);
+      expect(s.y + s.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      if (page.viewportSize()!.width < 820) expect(w.y).toBeGreaterThanOrEqual(s.y + s.height);
+      return [b.width, t.y, s.y, s.height, (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!.x];
+    };
+    const first = await inOrder();
+    for (const line of ['Better move', 'Your game']) {
+      await page.getByRole('button', { name: line }).click();
+      const go = page.getByRole('button', { name: 'Next', exact: true });
+      while (await go.isEnabled()) { await go.click(); expect(await inOrder()).toEqual(first); }
+      while (await page.getByRole('button', { name: 'Back', exact: true }).isEnabled()) await page.getByRole('button', { name: 'Back', exact: true }).click();
+      expect(await inOrder()).toEqual(first);
+    }
+    for (const other of size.width < 800 ? [[375, 553], [375, 667], [428, 745]] : [[1440, 789], [1280, 680], [1920, 992]]) {
+      await page.setViewportSize({ width: other[0]!, height: other[1]! });
+      await page.evaluate(() => scrollTo(0, 0));
+      await inOrder();
+    }
+    await page.setViewportSize(size);
     await page.screenshot({ path: `test-results/trainer-${size.name}.png`, fullPage: true });
     expect(errors).toEqual([]);
   });

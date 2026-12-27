@@ -329,16 +329,16 @@ function start(which) { const w = waiting(); open(which === 'fresh' ? w.fresh : 
 export function open(list, mode) {
   drill = { list, i: 0, mode, total: list.length }; show();
 }
-function close() { drill = null; paint(); scrollTo(0, 0); }
+function close() { drill = null; paint(); scrollTo(0, 0); fresh(); }
 
 function show() {
   const { x, s } = drill.list[drill.i]; const st = { misses: 0, hints: 0, phase: 'ask' };
   const again = s.reviewed, who = side(x.color), flip = x.color === 'b';
   const board = new Board({ flip, onMove: m => moved(m) });
-  const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' });
+  const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' }), view = h('div.view', { hidden: true });
   const head = h('header.dtop', {}, btn('Close', close, 'link'), h('span', {}, drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
   const about = h('p.about', {}, `Against ${x.opp}, ${when(x.end)}`);
-  root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, h('div.bcol', {}, board.el), h('div.pcol', {}, panel, about))));
+  root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, h('div.bcol', {}, board.el, view), h('div.pcol', {}, panel, about))));
   scrollTo(0, 0);
   const next = drill.i + 1 < drill.list.length;
   const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); } else close(); }, 'main');
@@ -382,22 +382,26 @@ function show() {
     const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
     ask.textContent = shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${m.san} works`;
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
-    const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }), steps = h('div.steps', {});
+    const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }), now = h('span.now', { role: 'status' });
+    const look = m => btn(m === 'better' ? 'Better move' : 'Your game', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
+    const back = btn('Back', () => { at--; draw(); }, 'second'), fwd = btn('Next', () => { at++; draw(); }, 'second');
+    tabs.append(better, game);
     const draw = () => {
       const { fen, line } = lines[mode], c = new Chess(fen), ms = []; for (const u of line) { const q = tryPlay(c, u); if (!q) break; ms.push(q); }
       at = Math.max(0, Math.min(at, ms.length)); const cur = ms[at - 1];
       board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
-      tabs.replaceChildren(btn('Better move', () => { mode = 'better'; at = 1; draw(); }, '', { 'aria-pressed': String(mode === 'better') }), btn('Your game', () => { mode = 'game'; at = 1; draw(); }, '', { 'aria-pressed': String(mode === 'game') }));
-      steps.replaceChildren(btn('Back', () => { at--; draw(); }, 'second', { disabled: at === 0 }), h('span.now', {}, cur ? `${side(cur.color)}: ${cur.san}` : 'Before the move'), btn('Next', () => { at++; draw(); }, 'second', { disabled: at === ms.length }));
+      better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
+      now.textContent = cur ? `${side(cur.color)}: ${cur.san}` : 'Before the move'; back.disabled = at === 0; fwd.disabled = at === ms.length;
     };
     draw();
+    // The bar and the buttons sit right under the board, so the pieces stay in sight while he steps through.
+    fill(view, h('div.odds', {}, h('span', {}, 'Your chances out of 100'), h('b', {}, `${x.before} before, ${x.after} after`), odds(x.before, x.after)), tabs, h('div.steps', {}, back, now, fwd));
+    view.hidden = false;
     const pace = x.used != null && x.clock != null ? `You spent ${span(x.used)} on this move and had ${span(x.clock)} left.` : null;
     fill(panel, 
       how === 'good' ? h('p', {}, `The computer's first choice is ${bm.san}, and yours is about as good.`) : null,
       h('section.why.good', {}, h('h2', {}, 'Why it works'), h('p', {}, x.good.text)),
       h('section.why.bad', {}, h('h2', {}, `In the game you played ${pm.san}`), h('p', {}, x.bad.text), pace && h('p.small', {}, pace)),
-      h('div.odds', {}, h('span', {}, 'Your chances out of 100'), h('b', {}, `${x.before} before, ${x.after} after`), odds(x.before, x.after)),
-      tabs, steps,
       h('p.habit', {}, h('b', {}, 'Next time: '), KINDS[x.kind].habit),
       h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
       nextBtn(), h('p', {}, link(x)));
@@ -419,4 +423,11 @@ paint(); sync();
   if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
   await cloud.look(); if (cloud.on) { if (!drill) paint(); await cloudSync(); }
 })();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+// A new version loads by itself, but never in the middle of a drill.
+let newer = false;
+function fresh() { if (newer && !drill && tab === 'today' && D().user && !live.busy) location.reload(); }
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const sw = navigator.serviceWorker, had = !!sw.controller;
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { r.update().catch(() => {}); fresh(); } })).catch(() => {});
+  sw.addEventListener('controllerchange', () => { if (had) { newer = true; fresh(); } });
+}
