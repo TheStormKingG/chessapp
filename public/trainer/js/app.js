@@ -73,7 +73,7 @@ const ICON = {
 };
 function icon(name) {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon ' + name); svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon i-' + name); svg.setAttribute('aria-hidden', 'true');
   for (const d of ICON[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('pathLength', '1'); svg.append(p); }
   return svg;
 }
@@ -83,13 +83,14 @@ const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OUT = 'cubic-bezier(.23, 1, .32, 1)';
 let entered = -1e9, lastTab = null;
 const enter = () => { entered = performance.now(); };
-// Changes the screen. Where the browser can, the small board he pressed grows into the big one.
-function swap(change, from) {
-  if (!document.startViewTransition || still() || document.visibilityState !== 'visible') return change();
-  from?.classList.add('lifted');
-  const t = document.startViewTransition(change), quiet = () => {};
-  t.ready.catch(quiet); t.updateCallbackDone.catch(quiet);
-  t.finished.catch(quiet).then(() => document.querySelectorAll('.lifted').forEach(e => e.classList.remove('lifted')));
+// Changes the screen. The small board he pressed (`from`) grows into the big one (`to`), and goes back to its place on closing.
+function swap(change, from, to) {
+  const a = from?.isConnected && !still() && from.getBoundingClientRect();
+  change();
+  const el = a && a.width && to(); if (!el || !el.animate) return;
+  const b = el.getBoundingClientRect(); if (!b.width || b.top > innerHeight || b.bottom < 0) return;
+  el.classList.add('flying');
+  el.animate([{ transformOrigin: '0 0', transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.32, .72, 0, 1)' }).onfinish = () => el.classList.remove('flying');
 }
 
 // ---------- engine ----------
@@ -289,7 +290,7 @@ function row(l, showKind) {
   const { x, s } = l, mini = miniBoard(x.fen || x.finalFen || START, x.color === 'b'); mini.dataset.id = x.id;
   return h('li', {}, h('button.row', { type: 'button', onclick: e => open([l], 'one', e.currentTarget.querySelector('.mini')) },
     mini,
-    h('span.txt', {}, h('b', {}, `Against ${x.opp}`), h('span', {}, `${cap(when(x.end))}. ${cap(HOW[x.how] || 'you lost')} on move ${x.moves}.`), showKind && s.reviewed && h('span', {}, KINDS[x.kind].name + '.'), h('span.tag' + (s.fixed ? '.ok' : !s.reviewed ? '.new' : ''), {}, stateText(l)))));
+    h('span.txt', {}, h('b', {}, `Against ${x.opp}`), h('span', {}, `${cap(when(x.end))}. ${cap(HOW[x.how] || 'you lost')} on move\u00a0${x.moves}.`), showKind && s.reviewed && h('span', {}, KINDS[x.kind].name + '.'), h('span.tag' + (s.fixed ? '.ok' : !s.reviewed ? '.new' : ''), {}, stateText(l)))));
 }
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const cap = s => s[0].toUpperCase() + s.slice(1);
@@ -357,12 +358,12 @@ function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body
 // ---------- the drill ----------
 function start(which, from) { const w = waiting(); open(which === 'fresh' ? w.fresh : w.back, which, from); }
 export function open(list, mode, from) {
-  drill = { list, i: 0, mode, total: list.length }; swap(() => show(), from);
+  drill = { list, i: 0, mode, total: list.length }; swap(() => { show(); root.firstChild.classList.add('opened'); }, from, () => root.querySelector('.board'));
 }
 function close() {
   const id = drill.list[drill.i].x.id; drill = null;
   if (newer) { paint(); fresh(); return; }
-  swap(() => { paint(); scrollTo(0, 0); const to = [...root.querySelectorAll('.mini')].find(b => b.dataset.id === id); if (document.startViewTransition) to?.classList.add('lifted'); });
+  enter(); swap(() => { paint(); scrollTo(0, 0); }, root.querySelector('.board'), () => [...root.querySelectorAll('.mini')].find(b => b.dataset.id === id));
 }
 
 // `was` is the place he had reached before the app reloaded.
@@ -380,7 +381,7 @@ function show(was) {
   root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, bcol, h('div.pcol', {}, panel, about))));
   scrollTo(0, 0);
   const next = drill.i + 1 < drill.list.length;
-  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; swap(() => show()); } else close(); }, 'main');
+  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); root.firstChild.classList.add('next'); } else close(); }, 'main');
 
   if (!x.fen) {
     board.set(x.finalFen || START); say_('No single mistake to drill');
@@ -430,7 +431,7 @@ function show(was) {
       at = Math.max(0, Math.min(at, ms.length)); const cur = ms[at - 1];
       board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
       tabs.dataset.on = mode; better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
-      now.textContent = cur ? `${side(cur.color)}: ${cur.san}` : 'Before the move'; back.disabled = at === 0; fwd.disabled = at === ms.length;
+      fill(now, h('small', {}, cur ? side(cur.color) : 'Before'), ' ', h('b', {}, cur ? cur.san : 'the move')); back.disabled = at === 0; fwd.disabled = at === ms.length;
     };
     draw();
     // The bar and the buttons sit right under the board, so the pieces stay in sight while he steps through.

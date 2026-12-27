@@ -67,13 +67,13 @@ jobs:
         run: npx vite build --base=/ --outDir dist-e2e
       - run: npx playwright install chromium webkit --with-deps
       - name: End-to-end tests
-        run: npx playwright test tests/e2e --grep-invert trainer-pull
+        run: npx playwright test tests/e2e --grep-invert trainer
         env:
           PREVIEW: '1'
-      # On its own, because it runs WebKit and the chess engine and would slow
-      # the timed checks above.
-      - name: Trainer pull to reload
-        run: npx playwright test tests/e2e/trainer-pull.spec.ts
+      # On their own, because they run the chess engine and WebKit, and slowed the
+      # timed checks above (sw-upgrade has a 15 second window) until those failed.
+      - name: Trainer end-to-end tests
+        run: npx playwright test tests/e2e/trainer
         env:
           PREVIEW: '1'
       - if: failure()

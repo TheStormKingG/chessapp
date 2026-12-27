@@ -39,6 +39,7 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       if (page.viewportSize()!.width < 820) expect(w.y).toBeGreaterThanOrEqual(s.y + s.height);
       return [b.width, t.y, s.y, s.height, (await page.getByRole('button', { name: 'Next', exact: true }).boundingBox())!.x];
     };
+    await page.waitForFunction(() => document.getAnimations().every((m) => m.playState !== 'running'));
     const first = await inOrder();
     for (const line of ['Better move', 'Your game']) {
       await page.getByRole('button', { name: line }).click();

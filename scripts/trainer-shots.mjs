@@ -46,19 +46,19 @@ async function draw(name, type, device, scheme) {
 
   await page.goto(origin); await page.waitForTimeout(900); await shot('welcome');
   await put([]); await page.reload(); await page.waitForTimeout(1600); await shot('today'); await shot('today-full', true);
-  await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(90);
+  await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(70);
   console.log(name, 'moving parts:', await hold(130)); await shot('morph-1'); await hold(220); await shot('morph-2'); await play(); await page.waitForTimeout(700);
   await shot('ask');
   await press('Show me'); await page.waitForTimeout(60); await hold(420); await shot('answer-moving'); await play(); await page.waitForTimeout(1500); await shot('answer'); await shot('answer-full', true);
   await press('Your game'); await press('Next'); await page.waitForTimeout(600); await shot('answer-game');
   // A move by hand: the best one, then the verdict.
   const x = newest[1]; await page.getByRole('button', { name: 'Next loss' }).click(); await page.waitForTimeout(700);
-  await page.locator(`[data-sq=${x.played.u.slice(0, 2)}]`).click(); await page.waitForTimeout(250); await shot('picked');
+  await page.locator(`[data-sq=${x.played.u.slice(0, 2)}]`).click(); await page.waitForTimeout(600); await shot('picked');
   await page.locator(`[data-sq=${x.played.u.slice(2, 4)}]`).click(); await page.getByRole('button', { name: 'Try again' }).waitFor({ timeout: 40000 }); await page.waitForTimeout(1300); await shot('wrong');
   await page.getByRole('button', { name: 'Try again' }).click();
   await page.locator(`[data-sq=${x.best.u.slice(0, 2)}]`).click(); await page.locator(`[data-sq=${x.best.u.slice(2, 4)}]`).click();
   await page.getByRole('button', { name: 'Back', exact: true }).waitFor({ timeout: 40000 }); await page.waitForTimeout(1600); await shot('right');
-  await press('Close'); await page.waitForTimeout(800);
+  await press('Close'); await page.waitForTimeout(60); await hold(150); await shot('closing'); await play(); await page.waitForTimeout(800);
   // Everything reviewed once.
   await put(newest.map((d, i) => [d.id, Date.now() - 86400000 * (i % 3), i % 2 ? 2 : 1])); await page.reload(); await page.waitForTimeout(1400); await shot('clear-full', true);
   await press('Mistakes'); await page.waitForTimeout(1200); await shot('mistakes'); await shot('mistakes-full', true);
