@@ -207,7 +207,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
   .bcol { position: sticky; top: 14px; }
   .drill { padding: 0 32px 28px; } .dtop { padding: 0; min-height: 60px; margin-left: -6px; } .ask { min-height: 0; padding: 0 0 16px; font-size: 28px; line-height: 1.15; } .ask .icon { width: 30px; height: 30px; }
   .dcols { display: flex; gap: 48px; align-items: flex-start; } .bcol { flex: none; width: max(280px, min(600px, calc(100vh - 255px), calc(100vw - 412px))); } .pcol { flex: 1; min-width: 300px; padding: 0; }
-  .view { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 0 0; } .view .stood { flex: 0 0 100%; } .view .seg { flex: none; display: grid; grid-template-columns: 1fr 1fr; white-space: nowrap; } .view .steps { flex: 1 1 0; min-width: 0; } .view .seg button { padding: 0 14px; min-height: 40px; } .view .second { padding: 8px 14px; }
+  .view { display: flex; flex-wrap: wrap; gap: 12px; padding: 14px 0 0; } .view .stood { flex: 0 0 100%; } .view .seg { flex: none; display: grid; grid-template-columns: 1fr 1fr; white-space: nowrap; } .view .steps { flex: 1 1 0; min-width: 0; } .view .seg button { padding: 0 9px; min-height: 40px; } .view .now { white-space: nowrap; } .view .second { padding: 8px 14px; }
   .board { border-radius: 4px; overflow: hidden; } .rk, .fl { font-size: 13px; }
   .toast { bottom: 32px; }
 }

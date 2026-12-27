@@ -508,7 +508,7 @@ function show(was) {
     const see = notice(x), five = think(x), id = ideaFor(x), idea = IDEAS[id], stood = standing(x), cap_ = h('p.cap', { role: 'status' });
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = x.ask === 'no' ? 'game' : 'better', at = x.ask === 'no' ? 2 : 1;
     const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }, h('span.knob', { 'aria-hidden': 'true' })), now = h('span.now', { role: 'status' });
-    const look = m => btn(m === 'better' ? (x.ask === 'yes' ? bm.san : 'Better move') : own ? 'Your game' : x.ask === 'no' ? asked.san : 'Tempting move', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
+    const look = m => btn(m === 'better' ? (x.ask === 'yes' ? bm.san : 'Better move') : own ? 'Your game' : x.ask === 'no' ? asked.san : 'Tempting', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
     const back = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), 'Back'), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, 'Next', icon('next'));
     tabs.append(better, game);
     const draw = () => {
