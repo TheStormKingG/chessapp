@@ -101,10 +101,10 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       await inOrder();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       shown.add(await page.evaluate(() => JSON.parse(localStorage.getItem('chesstrainer.v1')!).tries.at(-1)[0]));
-      if (i < 8) await page.getByRole('button', { name: 'Next drill' }).click();
+      if (i < 8) await page.getByRole('button', { name: 'Next drill' }).first().click();
     }
     expect(shown.size).toBe(8);
-    await page.getByRole('button', { name: 'Done for today' }).click();
+    await page.getByRole('button', { name: 'Done for today' }).first().click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Done for today');
     await expect(page.locator('.marks .no')).toHaveCount(8);
     expect(errors).toEqual([]);
