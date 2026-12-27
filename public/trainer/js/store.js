@@ -4,7 +4,10 @@ export const DAY = 86400000;
 export const GAPS = [3, 7, 21];            // days until a mistake comes back after each clean solve
 export const CLEAN = 2, HELPED = 1, SHOWN = 0, READ = 9;
 const CODES = new Set([CLEAN, HELPED, SHOWN, READ]);
-const blank = () => ({ v: 1, user: '', start: 0, plan: 2, planAt: 0, drills: {}, log: {}, todo: {}, months: {}, events: [], checked: 0 });
+const blank = () => ({ v: 1, user: '', start: 0, plan: 2, planAt: 0, drills: {}, log: {}, todo: {}, months: {}, events: [], tries: [], focus: null, checked: 0 });
+// One drill answer, checked before it is taken in from anywhere: [drill, time, idea, how, difficulty, code, hints, misses, milliseconds, new]
+const HOW = new Set(['win', 'hold', 'safe']), whole = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
+const okTry = t => Array.isArray(t) && t.length === 10 && /^[A-Za-z0-9_-]{3,24}$/.test(t[0]) && whole(t[1], 1, 1e14) && /^[a-z]{3,12}$/.test(t[2]) && HOW.has(t[3]) && whole(t[4], 0, 3500) && whole(t[5], 0, 2) && whole(t[6], 0, 9) && whole(t[7], 0, 99) && whole(t[8], 0, 36e5) && (t[9] === 0 || t[9] === 1);
 
 export class Store {
   constructor(box = globalThis.localStorage) { this.box = box; this.full = false; this.d = blank(); this.load(); }
@@ -20,6 +23,8 @@ export class Store {
   addDrill(x) { this.d.drills[x.id] = x; delete this.d.todo[x.id]; }
   record(id, code, t = Date.now()) { this.d.events.push([id, t, code]); this.save(); this.onRecord?.(); }
 
+  practise(t) { if (!okTry(t)) throw new Error('bad drill result'); this.d.tries.push(t); this.save(); this.onRecord?.(); }
+
   state(id) { return stateOf(this.d.events.filter(e => e[0] === id)); }
   // Newest loss first.
   losses() {
@@ -31,8 +36,8 @@ export class Store {
 
   // Moving progress between devices: a block of text with the results, never a password.
   copyOut() {
-    const { user, start, plan, events } = this.d;
-    return 'CHESS1.' + b64(JSON.stringify({ user, start, plan, events }));
+    const { user, start, plan, events, tries } = this.d;
+    return 'CHESS1.' + b64(JSON.stringify({ user, start, plan, events, tries }));
   }
   bringIn(text) {
     const m = /CHESS1\.([A-Za-z0-9_-]+)/.exec(text || ''); if (!m) return null;
@@ -49,6 +54,8 @@ export class Store {
       const k = [e[0], e[1], e[2]].join('|');
       if (!have.has(k)) { have.add(k); this.d.events.push([e[0], e[1], e[2]]); added++; }
     }
+    const did = new Set(this.d.tries.map(t => t[0] + '|' + t[1]));
+    for (const t of Array.isArray(x.tries) ? x.tries : []) if (okTry(t) && !did.has(t[0] + '|' + t[1])) { did.add(t[0] + '|' + t[1]); this.d.tries.push(t.slice()); added++; }
     if (Number.isFinite(x.start) && x.start > 0 && (!this.d.start || x.start < this.d.start)) { this.d.start = x.start; this.d.months = {}; }
     if (first) this.d.user = x.user;
     if (okPlan && (first || (x.planAt || 0) > (this.d.planAt || 0))) { this.d.plan = x.plan; this.d.planAt = x.planAt || 0; }

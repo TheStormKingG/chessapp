@@ -10,6 +10,8 @@ import { notice, wrong, right, also, captions, hints } from './coach.js';
 import { standing, plainNote, ideaOf, think, compare } from './teach.js';
 import { IDEAS, GROUPS, QUESTIONS } from './ideas.js';
 import { watchPull } from './pull.js';
+import { standingOf, choose, todays, sizeOf, cleanFocus } from './progress.js';
+import { Bank, reason, report } from './drills.js';
 
 const store = new Store(), D = () => store.d;
 const root = document.getElementById('app');
@@ -18,7 +20,7 @@ const PLACE = 'chesstrainer.place', NO_SIGNAL = 'No connection. Your saved mista
 const live = { busy: false, error: null, game: null, part: 0, left: 0, engine: null };
 
 // ---------- signed-in copy ----------
-const cloud = new Cloud(store, joined => { if (joined) { tab = 'today'; paint(); sync(); } else if (!drill && !document.activeElement?.matches?.('input,textarea')) paint(); });
+const cloud = new Cloud(store, joined => { if (joined) { tab = 'today'; paint(); sync(); } else if (!drill && !document.activeElement?.matches?.('input,textarea')) paint(); }, () => history_().filter(g => g.result !== 'loss' || D().drills[g.game]).map(({ game, end, result, idea }) => ({ game, ended: end, result, idea })));
 store.onRecord = () => { cloud.sync(); };
 async function cloudSync() { const s = D().start; await cloud.sync(); if (D().user && D().start < s) sync(); }
 const googleBtn = cls => btn('Sign in with Google', async e => { e.target.disabled = true; e.target.textContent = 'Opening Google…'; try { await cloud.signIn(); } catch { e.target.disabled = false; e.target.textContent = 'Sign in with Google'; toast('This browser blocked the sign-in. Try another one.'); } }, cls);
@@ -72,6 +74,7 @@ function span(sec) {
 // Line drawings, one weight throughout.
 const ICON = {
   today: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'], mistakes: ['M5 20V12', 'M12 20V5', 'M19 20v-5'], settings: ['M4 8h9', 'M19 8h1', 'M4 16h1', 'M11 16h9', 'M16 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2', 'M8 13.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2'],
+  drills: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17', 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8', 'M12 11.9v.2'],
   lessons: ['M12 7v13', 'M12 7C10 5 7 4.5 3.5 4.7v13C7 17.5 10 18 12 20', 'M12 7c2-2 5-2.5 8.5-2.3v13C17 17.5 14 18 12 20'],
   back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12', 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
 };
@@ -205,10 +208,10 @@ export function paint() {
   root.replaceChildren(page);
   scrollTo(0, y);
 }
-const TABS = [['today', 'Today'], ['mistakes', 'Mistakes'], ['lessons', 'Lessons'], ['settings', 'Settings']];
+const TABS = [['today', 'Today'], ['drills', 'Drills'], ['mistakes', 'Mistakes'], ['lessons', 'Lessons'], ['settings', 'Settings']];
 function go(k) { tab = k; filter = null; enter(); paint(); scrollTo(0, 0); }
 function shell() {
-  const page = { today, mistakes, lessons, settings }[tab](), at = TABS.findIndex(t => t[0] === tab), was = lastTab ?? at; lastTab = at;
+  const page = { today, drills: drillsPage, mistakes, lessons, settings }[tab](), at = TABS.findIndex(t => t[0] === tab), was = lastTab ?? at; lastTab = at;
   const knob = h('span.knob', { 'aria-hidden': 'true' }); knob.style.transform = `translateX(${at * 100}%)`;
   if (was !== at && knob.animate && !still()) knob.animate([{ transform: `translateX(${was * 100}%)` }, { transform: `translateX(${at * 100}%)` }], { duration: 320, easing: OUT });
   return h('div.shell', {},
@@ -264,20 +267,23 @@ function paintStatus() { const b = document.getElementById('status'); if (b) { i
 
 function today() {
   const w = waiting(), n = w.fresh.length, m = w.back.length, played = store.today(), plan = D().plan;
-  let title, text, action;
+  let title, text, action, fit = false;
   if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.'; action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh', root.querySelector('.table .mini')), 'main'); }
   else if (m) { title = m === 1 ? 'An old mistake is back' : `${m} old mistakes are back`; text = 'See if you still find the better move.'; action = btn(m === 1 ? 'Try it again' : `Try the first one`, () => start('back', root.querySelector('.table .mini')), 'main'); }
   else if (live.busy && !w.all.length) { title = 'Getting your games'; text = 'Your first loss will be ready in under a minute. Keep this open.'; }
   else if (!w.all.length) { title = 'No losses to review yet'; text = 'When you lose a rapid game on Chess.com, it shows up here.'; }
   else if (played.length >= plan) { title = 'Nothing is waiting'; text = `You have played ${plural(played.length, 'game')} today, and your plan is ${plan}. A good place to stop.`; }
+  else if (nextDrill() && left_() > 0) { fit = true; title = todays(D().tries).length ? 'Your drills are not finished' : 'Your losses are done. Now your drills'; text = `${plural(left_(), 'drill')} on fresh positions, picked for what costs you games.`; action = btn(todays(D().tries).length ? 'Go on with your drills' : 'Start your drills', () => practise(root.querySelector('.table .mini')), 'main'); }
   else { title = "Nothing is waiting. You're clear to play"; text = w.later.length ? `Your next mistake comes back ${due(w.later[0].s.due)}.` : ''; action = h('a.main', { href: 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener noreferrer' }, 'Play on Chess.com'); }
 
+  const card = !fit && w.all.length > 0 && nextDrill() && drillsCard();
   const top = w.fresh[0] || w.back[0], which = n ? 'fresh' : 'back';
   return h('main.today', {},
     h('section.hero', {},
-      table(top, n || m || 1, top && (b => start(which, b)), top && `Look at your loss to ${top.x.opp}`),
+      fit ? table({ x: bank.get(nextDrill().pick.id) }, left_(), practise, 'Start the next drill') : table(top, n || m || 1, top && (b => start(which, b)), top && `Look at your loss to ${top.x.opp}`),
       h('div.say', {}, top && h('p.whose', {}, `Against ${top.x.opp}, ${when(top.x.end)}`), h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox())),
     h('div.side', {},
+      card,
       h('section.day', {}, h('h2', {}, 'Today'), slots(played, plan), h('p.quiet', {}, played.length ? `${plural(played.length, 'game')} played, your plan is ${plan}` : `No games yet today. Your plan is ${plan}.`)),
       n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
       m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
@@ -288,6 +294,52 @@ function today() {
 // One disc for each game he played today, and an empty one for each still in his plan.
 function slots(played, plan) {
   return h('p.slots', {}, played.map(g => h('span.res.' + g.result, { title: `${g.result} against ${g.opp}` }, { win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result])), Array.from({ length: Math.max(0, plan - played.length) }, () => h('span.res.open', { 'aria-hidden': 'true' })));
+}
+
+// ---------- drills on fresh positions ----------
+let bank = null, held = null;                // held: a drill he was in the middle of, waiting for the bank to load
+const history_ = () => Object.values(D().log).filter(g => g.end >= D().start).sort((a, b) => b.end - a.end).map(g => ({ game: g.id, end: g.end, result: g.result, idea: g.result === 'loss' && D().drills[g.id]?.fen ? ideaFor(D().drills[g.id]) : null }));
+const focusNow = () => cleanFocus(D().focus);
+let picked = { key: '' };                    // the same drill stays picked until something he did changes it
+function nextDrill() {
+  if (!bank) return null;
+  const f = focusNow(), key = [D().tries.length, D().tries.at(-1)?.[1], Object.keys(D().drills).length, f?.at, dayName(Date.now())].join('|');
+  if (picked.key !== key) picked = { key, c: choose(D().tries, history_(), bank.list, f) };
+  return picked.c;
+}
+const left_ = () => sizeOf(focusNow()) - todays(D().tries).length;
+function practise(from) { const c = nextDrill(); if (c) open([{ x: bank.get(c.pick.id), s: { reviewed: false }, c }], 'drills', from); }
+const right_ = l => l.filter(t => t[5] === 2).length;
+// One mark for each of today's drills: right first time, not yet, and still to do.
+function marks(list, size) { return h('p.marks', { role: 'img', 'aria-label': `${right_(list)} right first time out of ${list.length} done, ${Math.max(0, size - list.length)} to go` }, list.map(t => h('i' + (t[5] === 2 ? '.yes' : '.no'))), Array.from({ length: Math.max(0, size - list.length) }, () => h('i'))); }
+function mix() {
+  const S = standingOf(D().tries, history_()), f = focusNow(), l = Object.values(S).sort((a, b) => b.need - a.need).map(s => s.id), first = f?.lead || l[0], rest = [...(f?.also || []), ...l].filter((i, k, a) => i !== first && a.indexOf(i) === k && !f?.rest.includes(i));
+  const g = S[first].games, name = i => `“${IDEAS[i].name}”`;
+  return f?.lead ? `Most of today is ${name(first)}, the main idea I set for you, then ${name(rest[0])}.` : g.all ? `Most of today is ${name(first)}, because it was behind ${g.all} of the ${plural(g.of, 'loss')} I have checked. Then ${name(rest[0])}.` : `Most of today is ${name(first)}, then ${name(rest[0])}.`;
+}
+function drillsCard() {
+  const done = todays(D().tries), size = sizeOf(focusNow()), over = done.length >= size;
+  return h('section.dcard', {}, h('h2', {}, "Today's drills"), marks(done, size), h('p', {}, over ? `Done for today. ${right_(done)} of ${done.length} right first time.` : done.length ? `${plural(size - done.length, 'drill')} to go.` : mix()), btn(over ? 'See how you are doing' : done.length ? 'Go on with your drills' : 'Start your drills', () => { if (over) go('drills'); else practise(); }, 'second'));
+}
+function drillsPage() {
+  if (!bank) return h('main.drills', {}, h('section.hero', {}, h('h1', {}, 'Your drills'), h('p.lead', {}, bankFailed ? 'I could not load the drills. Check your connection.' : 'Getting your drills…'), bankFailed && btn('Try again', () => { bankFailed = false; paint(); loadBank(); }, 'second')));
+  const c = nextDrill(), done = todays(D().tries), f = focusNow(), size = sizeOf(f), over = done.length >= size, x = c && bank.get(c.pick.id), S = standingOf(D().tries, history_()), groups = report(S, D().tries), judged = groups.some(g => g.key !== 'early');
+  return h('main.drills', {},
+    h('section.hero', {},
+      x && table({ x }, over ? 1 : size - done.length, practise, over ? 'Do one more drill' : 'Start the next drill'),
+      h('div.say', {}, h('h1', {}, over ? 'Done for today' : done.length ? `${plural(size - done.length, 'drill')} to go` : `${size} drills picked for you`),
+        marks(done, size), h('p.lead', {}, over ? `${right_(done)} of ${done.length} right first time. They change again tomorrow, from how today went.` : done.length ? 'The next one depends on how you did on the last few.' : mix()),
+        btn(over ? 'Do one more' : done.length ? 'Go on' : 'Start', () => practise(root.querySelector('.table .mini')), over ? 'second' : 'main'))),
+    h('div.side', {},
+      f?.note && h('section.note', {}, h('h2', {}, `My note, ${dayName(f.at)}`), h('p', {}, f.note)),
+      h('section.lead_', {}, h('h2', {}, 'How you are doing'), h('p.quiet', {}, judged ? 'Counted only from positions you had never seen before, so remembering an answer does not count.' : 'Nothing to judge yet. After about a week of drills this page shows what needs work, what is improving and what is holding up.')),
+      groups.map(g => h('section.group.' + g.key, {}, h('h2', {}, g.title), h('ul.ideas', {}, g.items.map(i => h('li', {}, h('button', { type: 'button', onclick: () => openLesson(i.id), 'aria-label': `Open the lesson on ${i.name}` }, h('b', {}, i.name), i.tag && h('span.tag' + (i.trend === 'up' ? '.ok' : i.trend === 'down' ? '.low' : ''), {}, i.tag), i.dots.length > 0 && h('span.dots', { 'aria-hidden': 'true' }, i.dots.map(v => h('i' + (v === 2 ? '.yes' : v === 1 ? '.half' : '.no')))), h('span.how_', {}, i.text))))))),
+      h('p.small', {}, 'Drills cover ideas that have a clear right answer. Slower ideas, like pawn play or making a plan, you practise on your own losses, under Mistakes.')));
+}
+let bankFailed = false;
+async function loadBank() {
+  try { const res = await fetch('bank-1.json'); if (!res.ok) throw new Error('bank'); bank = new Bank(await res.json()); if (held) { const p = held; held = null; back_(p); } } catch { bankFailed = true; }
+  if (!drill) paint();
 }
 
 function stateText({ x, s }) {
@@ -349,7 +401,7 @@ function settings() {
     h('section', { id: 'asapp' }, h('h2', {}, 'Save it as an app'), appBox()),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
-      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, with shading added here, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
+      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, with shading added here, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Drill positions: the Lichess puzzle set, free for anyone to use (CC0). Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
 }
 function signedIn() {
   const e = cloud.error;
@@ -371,27 +423,27 @@ export function open(list, mode, from) {
   drill = { list, i: 0, mode, total: list.length }; swap(() => { show(); root.firstChild.classList.add('opened'); }, from, () => root.querySelector('.board'));
 }
 function close() {
-  const id = drill.list[drill.i].x.id; drill = null;
+  const id = drill.list[drill.i].x.id; if (drill.mode === 'drills' && todays(D().tries).length) tab = 'drills'; drill = null;
   if (newer) { paint(); fresh(); return; }
   enter(); swap(() => { paint(); scrollTo(0, 0); }, root.querySelector('.board'), () => [...root.querySelectorAll('.mini')].find(b => b.dataset.id === id));
 }
 
 // `was` is the place he had reached before the app reloaded.
 function show(was) {
-  const { x, s } = drill.list[drill.i]; const st = drill.st = { misses: was?.misses || 0, hints: was?.hints || 0, phase: 'ask', done: null };
+  const { x, s } = drill.list[drill.i]; const st = drill.st = { misses: was?.misses || 0, hints: was?.hints || 0, phase: 'ask', done: null, t0: Date.now() - (was?.spent || 0) }, own = !x.drill, c0 = drill.list[drill.i].c;
   const again = s.reviewed, who = side(x.color), flip = x.color === 'b';
   const board = new Board({ flip, onMove: m => moved(m) });
   const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' }), view = h('div.view', { hidden: true });
   // The heading, with a mark drawn beside it when there is a verdict.
   const say_ = (text, mood) => { ask.className = 'ask' + (mood ? ' ' + mood : ''); fill(ask, mood && icon(mood), text); };
   const deal = (...kids) => { fill(panel, ...kids); panel.classList.remove('deal'); void panel.offsetWidth; panel.classList.add('deal'); };
-  const head = h('header.dtop', {}, h('button.quit', { type: 'button', onclick: close }, icon('back'), 'Close'), h('span', {}, drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
-  const about = h('p.about', {}, `Against ${x.opp}, ${when(x.end)}`);
+  const head = h('header.dtop', {}, h('button.quit', { type: 'button', onclick: close }, icon('back'), 'Close'), h('span', {}, !own ? drillCount(!!was?.done) : drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
+  const about = h('p.about', {}, own ? `Against ${x.opp}, ${when(x.end)}` : 'A position from the free Lichess puzzle set');
   const bcol = h('div.bcol', {}, board.el, view);
   root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, bcol, h('div.pcol', {}, panel, about))));
   scrollTo(0, 0);
   const next = drill.i + 1 < drill.list.length;
-  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); root.firstChild.classList.add('next'); } else close(); }, 'main');
+  const nextBtn = () => !own ? drillNext() : btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); root.firstChild.classList.add('next'); } else close(); }, 'main');
 
   if (!x.fen) {
     board.set(x.finalFen || START); say_('No single mistake to drill');
@@ -401,17 +453,34 @@ function show(was) {
   }
   const pick = u => { const c = new Chess(x.fen); return tryPlay(c, u); };
   const help = hints(x), foe = side(x.color === 'w' ? 'b' : 'w');
+  // "Is this move safe?": he says yes or no, and after a right no he plays the answer that shows why.
+  const asked = x.ask && pick(x.ask === 'yes' ? x.best.u : x.played.u);
+  const question = () => {
+    st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = true; board.mark({}); board.arrows([[asked.from, asked.to, 'ask']]); say_(`You want to play ${asked.san}. Is it safe?`);
+    fill(panel, h('p', {}, `Picture ${foe}'s best answer: every check and every capture after your move.`), h('div.btns.two', {}, btn('Yes, it is safe', () => reply(true), 'second'), btn('No, it is not', () => reply(false), 'second')), h('div.btns', {}, btn('Show me', () => done('shown'), 'link')));
+  };
+  const reply = yes => { if (yes !== (x.ask === 'yes')) { st.misses++; done('missed'); } else if (yes) done('best'); else prove(); };
+  const prove = () => {
+    st.phase = 'prove'; board.set(asked.after, { move: asked }); board.locked = false; board.mark({}); say_('Right, it is not safe', 'good');
+    fill(panel, h('p', {}, `Now show why. Play ${foe}'s answer that hurts you most.`), h('div.btns', {}, btn('Show me', () => { st.hints++; done('proved'); }, 'link')));
+  };
   const reset = () => {
+    if (x.ask) return question();
     const tip = help[st.hints - 1];
     st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = false; board.mark(tip?.squares ? { hint: tip.squares } : {}); board.arrows(tip?.arrows);
-    say_(`${who} to move. Find the better move.`);
+    say_(own ? `${who} to move. Find the better move.` : x.how === 'win' ? `${who} to move. Find the winning move.` : `${who} to move. Keep everything safe.`);
     fill(panel,
       tip ? h('p.tip', {}, h('b', {}, `Hint ${st.hints} of ${help.length}. `), tip.text)
-        : h('p', {}, again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${foe} just played ${x.last.san}.` : ''}`),
+        : h('p', {}, !own ? (x.how === 'win' ? 'There is something to win here. ' : `Look at what ${foe} could do next, then find a move that stands up to it. `) + (x.last ? `${foe} just played ${x.last.san}.` : '') : again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${foe} just played ${x.last.san}.` : ''}`),
       !tip && h('ol.ways', { 'aria-label': 'Ask yourself, in this order' }, QUESTIONS.map(q => h('li', {}, q))),
       h('div.btns', {}, st.hints < help.length && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }); }, 'second'), btn('Show me', () => done('shown'), 'link')));
   };
   async function moved(m) {
+    if (st.phase === 'prove') {
+      if (x.proof.includes(m.from + m.to + (m.promotion || ''))) return done('proved');
+      st.misses++; st.phase = 'wrong'; board.locked = true; board.set(m.after, { move: m }); board.mark({ bad: [m.to] }); say_('That is not the one that hurts', 'bad');
+      deal(h('p', {}, `${foe} has a stronger answer than ${m.san}. Look for a check or a capture.`), h('div.btns', {}, btn('Try again', prove, 'main'), btn('Show me', () => { st.hints++; done('proved'); }, 'link'))); return;
+    }
     if (st.phase !== 'ask') return;
     st.phase = 'wait'; board.locked = true; board.mark({}); board.set(m.after, { move: m });
     const u = m.from + m.to + (m.promotion || '');
@@ -422,22 +491,24 @@ function show(was) {
     if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m.san, false, u);
     st.phase = 'wrong'; const try2 = btn('Try again', reset, 'main');
     if (r.verdict === 'unknown') { say_("I couldn't check that move"); deal( h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
-    if (r.verdict === 'close') { say_('Close, but there is better'); board.mark({ hint: [m.to] }); deal( h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
-    st.misses++; say_(r.verdict === 'same' ? 'That is what you played in the game' : 'Not that one', 'bad');
+    if (r.verdict === 'close') { say_('Close, but there is better'); board.mark({ hint: [m.to] }); deal( h('p', {}, own ? `${m.san} is better than what you played in the game, but it gives something away. Keep looking.` : `${m.san} is not bad, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
+    st.misses++; say_(r.verdict === 'same' && own ? 'That is what you played in the game' : r.verdict === 'same' && x.real ? 'That is what was played in the real game' : 'Not that one', 'bad');
     board.mark({ bad: [m.to] });
     deal(h('p', {}, wrong(x.fen, u, r.why.line, r.why.mate ?? null, r.why.kind, r.why.text, x.best.u, r.verdict === 'same' ? compare(x) : null)), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
     if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); board.arrows([[a.from, a.to, 'bad']]); } }, 700);
   }
   function done(how, san, before = false, u = '') {
-    const shown = how === 'shown', clean = !shown && !st.misses && !st.hints;
+    const shown = how === 'shown' || how === 'missed', clean = !shown && !st.misses && !st.hints;
     st.phase = 'done'; st.done = { how, san, u }; board.locked = true;
-    if (!before) store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
+    const why_ = !own && (c0.said ||= reason(c0, standingOf(D().tries, history_())));
+    if (!before) { const code = shown ? SHOWN : clean ? CLEAN : HELPED; if (own) store.record(x.id, code); else { store.practise([x.id, Date.now(), x.train, x.how, Math.round(x.d), code, Math.min(9, st.hints), Math.min(99, st.misses), Math.max(0, Math.min(6e5, Date.now() - st.t0)), c0.fresh ? 1 : 0]); fill(head.lastChild, drillCount(true)); } }
     const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
-    say_(shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`, shown ? '' : 'good');
+    if (x.ask) { const ok = x.ask === 'yes'; say_(ok ? (how === 'best' ? `Yes, ${asked.san} is safe` : `${asked.san} was safe`) : how === 'proved' ? `Right, ${asked.san} is not safe` : `${asked.san} is not safe`, shown ? (how === 'missed' ? 'bad' : '') : 'good'); }
+    else say_(shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`, shown ? '' : 'good');
     const see = notice(x), five = think(x), id = ideaFor(x), idea = IDEAS[id], stood = standing(x), cap_ = h('p.cap', { role: 'status' });
-    const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
+    const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = x.ask === 'no' ? 'game' : 'better', at = x.ask === 'no' ? 2 : 1;
     const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }, h('span.knob', { 'aria-hidden': 'true' })), now = h('span.now', { role: 'status' });
-    const look = m => btn(m === 'better' ? 'Better move' : 'Your game', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
+    const look = m => btn(m === 'better' ? (x.ask === 'yes' ? bm.san : 'Better move') : own ? 'Your game' : x.ask === 'no' ? asked.san : 'Tempting move', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
     const back = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), 'Back'), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, 'Next', icon('next'));
     tabs.append(better, game);
     const draw = () => {
@@ -447,37 +518,44 @@ function show(was) {
       tabs.dataset.on = mode; better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
       fill(now, h('small', {}, cur ? side(cur.color) : 'Before'), ' ', h('b', {}, cur ? cur.san : 'the move')); back.disabled = at === 0; fwd.disabled = at === ms.length;
       const c1 = cur ? captions(x, line[0], line.slice(1), at - 1)[at - 1] : null;
-      fill(cap_, c1 ? c1.text : x.last ? `The position in your game, just after ${foe} played ${x.last.san}.` : 'The position in your game.'); board.arrows(c1 ? c1.arrows : see.arrows);
+      fill(cap_, c1 ? c1.text : `The position${own ? ' in your game' : ''}${x.last ? `, just after ${foe} played ${x.last.san}` : ''}.`); board.arrows(c1 ? c1.arrows : see.arrows);
       panel.dataset.on = mode;
     };
     draw();
     // The bar and the buttons sit right under the board, so the pieces stay in sight while he steps through.
-    fill(view, h('div.stood', {}, h('p', {}, 'Before this move ', h('b', {}, stood.from)), h('p', {}, 'After it ', h('b.fell', {}, stood.to))), tabs, h('div.steps', {}, back, now, fwd));
+    fill(view, h('div.stood', {}, h('p', {}, own ? 'Before this move ' : 'Before the move ', h('b', {}, stood.from)), h('p', {}, own ? 'After it ' : `After ${pm.san} `, h('b.fell', {}, stood.to))), tabs, h('div.steps', {}, back, now, fwd));
     view.hidden = false;
     bcol.classList.toggle('deal', !before);
     const pace = x.used != null && x.clock != null ? `You spent ${span(x.used)} on this move and had ${span(x.clock)} left.` : null;
+    const good_ = h('section.why.good.better', {}, h('h2', {}, icon('good'), x.ask === 'no' ? `Better: ${bm.san}` : `Why ${bm.san} works`), h('p', {}, right(x, compare(x)))),
+      bad_ = h('section.why.bad.game', {}, h('h2', {}, icon('bad'), own ? `Why ${pm.san} went wrong` : x.ask === 'no' ? `Why ${pm.san} is not safe` : `Why not ${pm.san}?`), h('p', {}, wrong(x.fen, x.played.u, x.bad.line, x.mateBy ?? (/checkmate/i.test(x.bad.text) ? 1 : null), x.kind, x.bad.text, x.best.u, compare(x))), pace && h('p.small', {}, pace));
     deal(
       cap_,
       how === 'good' && h('section.why.good', {}, h('h2', {}, icon('good'), `What ${san} does`), h('p', {}, also(x, st.done.u || ''), ` The computer likes ${bm.san} a little better, and yours is about as good.`)),
-      h('section.why.see.idea', {}, h('h2', {}, icon('lessons'), idea.name), h('p', {}, idea.what), idea.why && h('p', {}, idea.why), idea.fen && btn('Open this lesson', () => openLesson(id, true), 'link')),
-      h('section.why.good.better', {}, h('h2', {}, icon('good'), `Why ${bm.san} works`), h('p', {}, right(x, compare(x)))),
-      h('section.why.bad.game', {}, h('h2', {}, icon('bad'), `Why ${pm.san} went wrong`), h('p', {}, wrong(x.fen, x.played.u, x.bad.line, /checkmate/i.test(x.bad.text) ? 1 : null, x.kind, x.bad.text, x.best.u, compare(x))), pace && h('p.small', {}, pace)),
+      h('section.why.see.idea', {}, h('h2', {}, icon('lessons'), idea.name), h('p', {}, idea.what), idea.why && h('p', {}, idea.why), idea.fen && btn('Open this lesson', () => { st.spent = Date.now() - st.t0; openLesson(id, true); }, 'link')),
+      x.ask === 'no' ? [bad_, good_] : [good_, bad_],
       h('section.why.see.think', {}, h('h2', {}, icon('eye'), 'How to think it through'), h('p', {}, 'The same five questions work on every move. Here is what they find in this position.'),
         h('ol.five', {}, five.answers.map((a, i) => h('li', {}, h('b', {}, QUESTIONS[i]), h('p', {}, a.text), (a.arrows.length > 0 || a.squares?.length > 0) && btn('Show me on the board', () => { at = 0; draw(); board.arrows(a.arrows); if (a.squares) board.mark({ hint: a.squares }); board.el.scrollIntoView?.({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }); }, 'link', { 'aria-label': `Show on the board: ${QUESTIONS[i]}` }))))),
       h('p.habit', {}, h('b', {}, 'Next time: '), idea.rule),
-      h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
-      nextBtn(), h('p', {}, link(x)),
+      !own ? h('p.back', {}, h('b', {}, 'Why you got this one: '), why_) : h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
+      nextBtn(), own && h('p', {}, link(x)),
       h('details.small', {}, h('summary', {}, 'What the points mean'), h('p', {}, 'Points show what the pieces are worth: a pawn is 1, a knight or a bishop 3, a rook 5 and a queen 9. A king has no number, because losing it ends the game.')));
     ask.focus({ preventScroll: true }); scrollTo(0, 0);
   }
   if (was?.done) done(was.done.how, was.done.san, true, was.done.u); else reset();
+}
+// "3 of 8", counted from what he has done today, so it carries on after a break.
+function drillCount(done = false) { const n = todays(D().tries).length + (done ? 0 : 1), size = sizeOf(focusNow()); return n > size ? 'Extra drill' : `${n} of ${size}`; }
+function drillNext() {
+  const over = left_() <= 0, on = () => { const c = nextDrill(); if (!c) return close(); drill.list = [{ x: bank.get(c.pick.id), s: { reviewed: false }, c }]; drill.i = 0; show(); root.firstChild.classList.add('next'); };
+  return over ? [btn('Done for today', close, 'main'), btn('One more', on, 'link')] : btn('Next drill', on, 'main');
 }
 function link(x) { return h('a', { href: /^https:\/\/www\.chess\.com\//.test(x.url) ? x.url : 'https://www.chess.com/', target: '_blank', rel: 'noopener noreferrer' }, 'See the whole game on Chess.com'); }
 
 // ---------- lessons ----------
 // Working out the idea takes a moment, so it is kept with the loss.
 const IDEAS_V = 1;
-function ideaFor(x) { if (!x.fen) return null; if (x.idea?.v !== IDEAS_V) x.idea = { v: IDEAS_V, id: ideaOf(x) }; return x.idea.id; }
+function ideaFor(x) { if (!x.fen) return null; if (x.idea?.v !== IDEAS_V) x.idea = { v: IDEAS_V, id: x.train || ideaOf(x) }; return x.idea.id; }
 function byIdea() { const m = {}; for (const l of store.losses()) if (l.s.reviewed && l.x.fen) (m[ideaFor(l.x)] ||= []).push(l); return m; }
 const inLosses = n => (n ? `In ${plural(n, 'loss')} you reviewed` : '');
 function lessons() {
@@ -500,10 +578,10 @@ function openLesson(id, back = false) {
     fill(now, h('small', {}, m ? side(m.color) : 'Example'), ' ', h('b', {}, m ? m.san : 'the position')); fill(cap_, text); prev.disabled = !at; fwd.disabled = at === i.steps.length;
   };
   const mine = back ? [] : byIdea()[id] || [], part = (title, text) => h('section.why', {}, h('h2', {}, title), h('p', {}, text));
-  root.replaceChildren(h('main.drill.lesson', {}, h('header.dtop', {}, h('button.quit', { type: 'button', onclick: shut }, icon('back'), back ? 'Back to your game' : 'All lessons'), h('span', {}, 'Lesson')), h('h1.ask', { tabindex: '-1' }, i.name),
+  root.replaceChildren(h('main.drill.lesson', {}, h('header.dtop', {}, h('button.quit', { type: 'button', onclick: shut }, icon('back'), back ? (drill?.mode === 'drills' ? 'Back to your drill' : 'Back to your game') : tab === 'drills' ? 'Your drills' : 'All lessons'), h('span', {}, 'Lesson')), h('h1.ask', { tabindex: '-1' }, i.name),
     h('div.dcols', {}, h('div.bcol', {}, board.el, h('div.view', {}, h('div.steps', {}, prev, now, fwd))), h('div.pcol', {}, h('div.panel.deal', {}, cap_, part('What it is', i.what), part('Why it works', i.why), part('How to spot it', i.spot), part('How to use it', i.use), h('p.habit', {}, h('b', {}, 'Remember: '), i.rule),
       mine.length > 0 && h('section', {}, h('h2', {}, 'From your own games'), h('ul.list', {}, mine.slice(0, 5).map(l => { const r = row(l), b = r.querySelector('button'); b.addEventListener('click', () => { reading = null; }, true); return r; }))),
-      back ? btn('Back to your game', shut, 'main') : next ? btn(`Next: ${IDEAS[next].name}`, () => openLesson(next), 'main') : btn('Done', shut, 'main'))))));
+      back ? btn(drill?.mode === 'drills' ? 'Back to your drill' : 'Back to your game', shut, 'main') : next ? btn(`Next: ${IDEAS[next].name}`, () => openLesson(next), 'main') : btn('Done', shut, 'main'))))));
   draw(); root.firstChild.classList.add('opened'); scrollTo(0, 0); root.querySelector('.ask').focus({ preventScroll: true });
 }
 
@@ -511,8 +589,8 @@ function openLesson(id, back = false) {
 addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
 addEventListener('online', () => cloudSync());
-export const ui = { get drill() { return drill; }, store, live, cloud, setTab: t => { tab = t; paint(); } };
-const note = comeBack(); enter(); paint(); sync(); if (note) toast(note);
+export const ui = { get drill() { return drill; }, get bank() { return bank; }, nextDrill, practise, store, live, cloud, setTab: t => { tab = t; paint(); } };
+const note = comeBack(); enter(); paint(); loadBank(); sync(); if (note) toast(note);
 (async () => {
   const back = await cloud.finish();
   if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
@@ -539,15 +617,17 @@ async function newest() {
   } finally { pulling = false; }
 }
 function keepPlace() {
-  const y = reading && !drill ? reading.id : null, d = drill && { ids: drill.list.map(l => l.x.id), i: drill.i, mode: drill.mode, again: drill.list[drill.i].s.reviewed, was: { misses: drill.st.misses, hints: drill.st.hints, done: drill.st.done } };
+  const y = reading && !drill ? reading.id : null, d = drill && { ids: drill.list.map(l => l.x.id), i: drill.i, mode: drill.mode, again: drill.list[drill.i].s.reviewed, was: { misses: drill.st.misses, hints: drill.st.hints, done: drill.st.done, spent: Date.now() - drill.st.t0 }, c: drill.list[drill.i].c };
   try { sessionStorage.setItem(PLACE, JSON.stringify({ t: Date.now(), newer, tab, filter, d, lesson: y })); } catch { /* it opens on Today instead */ }
 }
+function back_(p) { const x = bank.get(p.d.c.pick.id); if (x && !drill && !reading) { drill = { list: [{ x, s: { reviewed: false }, c: p.d.c }], i: 0, mode: 'drills', total: 1 }; show(p.d.was); } }
 function comeBack() {
   let p; try { p = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { return ''; }
   if (!p || Date.now() - p.t > 120000) return '';
   if (D().user) {
-    if (['today', 'mistakes', 'lessons', 'settings'].includes(p.tab)) tab = p.tab;
+    if (TABS.some(t => t[0] === p.tab)) tab = p.tab;
     if (KINDS[p.filter]) filter = p.filter;
+    if (p.d?.mode === 'drills' && p.d.c?.pick) { held = p; return p.newer ? 'You have the newest version.' : 'This is already the newest version.'; }
     const list = (p.d?.ids || []).map(id => D().drills[id]).filter(Boolean).map(x => ({ x, s: store.state(x.id) }));
     if (list.length && list.length === p.d.ids.length && list[p.d.i]) { list[p.d.i].s.reviewed = p.d.again; drill = { list, i: p.d.i, mode: p.d.mode, total: list.length }; show(p.d.was); }
     else if (IDEAS[p.lesson]?.fen) openLesson(p.lesson);

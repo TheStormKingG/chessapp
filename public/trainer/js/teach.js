@@ -134,7 +134,7 @@ export function think(x) {
   if (mate) q.push(`${mate.san} is checkmate.`);
   else {
     q.push(cs.length ? `Checks: ${and(cs.slice(0, 4))}${cs.length > 4 ? ` and ${cs.length - 4} more` : ''}.` : 'You have no checks.');
-    q.push(!take.length ? 'You have no captures.' : win.length ? `${and(win.map(m => m.san))} ${win.length > 1 ? 'both win' : 'wins'} material straight away${win.some(m => uci(m) === x.played.u) ? `, and ${x.played.san} is what you played. That is why the last question matters.` : win.some(m => uci(m) === x.best.u) ? '.' : ', so look hard at it. Then test it with the last question, because here there was something even better.'}` : take.length === 1 ? `Your only capture, ${take[0].san}, wins no piece by itself.` : `You have ${word(take.length)} captures, and none wins a piece by itself.`);
+    q.push(!take.length ? 'You have no captures.' : win.length ? `${and(win.map(m => m.san))} ${win.length > 1 ? 'both win' : 'wins'} material straight away${win.some(m => uci(m) === x.played.u) ? `, and ${x.played.san} is ${x.drill ? 'the tempting one' : 'what you played'}. That is why the last question matters.` : win.some(m => uci(m) === x.best.u) ? '.' : ', so look hard at it. Then test it with the last question, because here there was something even better.'}` : take.length === 1 ? `Your only capture, ${take[0].san}, wins no piece by itself.` : `You have ${word(take.length)} captures, and none wins a piece by itself.`);
     const b = tryPlay(new Chess(x.fen), x.best.u);
     if (x.mateIn) q.push(`${b.san} starts a forced checkmate.`);
     else if (!win.some(m => uci(m) === x.best.u) && x.kind === 'missed' && (b.captured || /\+/.test(b.san))) q.push(`${b.san} is the one that works, but you have to look a few moves further to see it.`);

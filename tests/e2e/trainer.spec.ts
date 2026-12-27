@@ -87,6 +87,26 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.getByRole('button', { name: 'All lessons' }).click();
     }
+    // A day of drills: eight fresh positions, each with its reason, all of them inside the screen.
+    await page.getByRole('button', { name: 'Drills', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('8 drills picked for you');
+    await expect(page.getByText('Nothing to judge yet')).toBeVisible();
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    const shown = new Set<string>();
+    for (let i = 1; i <= 8; i++) {
+      await expect(page.locator('.dtop')).toContainText(`${i} of 8`);
+      await page.getByRole('button', { name: 'Show me', exact: true }).first().click();
+      await expect(page.getByText('Why you got this one')).toBeVisible();
+      await settled();
+      await inOrder();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      shown.add(await page.evaluate(() => JSON.parse(localStorage.getItem('chesstrainer.v1')!).tries.at(-1)[0]));
+      if (i < 8) await page.getByRole('button', { name: 'Next drill' }).click();
+    }
+    expect(shown.size).toBe(8);
+    await page.getByRole('button', { name: 'Done for today' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Done for today');
+    await expect(page.locator('.marks .no')).toHaveCount(8);
     expect(errors).toEqual([]);
   });
 }

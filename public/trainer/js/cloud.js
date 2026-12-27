@@ -4,8 +4,9 @@ const URL_ = 'https://wkmuvgmlgolvuezdtbvh.supabase.co', KEY = 'sb_publishable_j
 const BOX = 'chesstrainer.auth', TRY = 'chesstrainer.try';
 
 export class Cloud {
-  constructor(store, changed) {
-    this.store = store; this.changed = changed; this.ready = false; this.busy = false; this.error = null; this.synced = 0; this.sent = new Set(); this.s = null; this.again = false;
+  // finished() lists his finished games with the idea each loss turned on.
+  constructor(store, changed, finished = () => []) {
+    this.store = store; this.finished = finished; this.changed = changed; this.ready = false; this.busy = false; this.error = null; this.synced = 0; this.sent = new Set(); this.games = new Set(); this.s = null; this.again = false;
     try { this.s = JSON.parse(localStorage.getItem(BOX)); } catch { /* signed out */ }
   }
   get on() { return !!this.s; }
@@ -55,9 +56,16 @@ export class Cloud {
     return method === 'GET' ? r.json() : null;
   }
   signOut() {
-    const s = this.s; this.keep(null); this.sent.clear(); this.synced = 0; this.error = null; this.ready = true;
+    const s = this.s; this.keep(null); this.sent.clear(); this.games.clear(); this.synced = 0; this.error = null; this.ready = true;
     if (s) fetch(`${URL_}/auth/v1/logout?scope=local`, { method: 'POST', headers: { apikey: KEY, authorization: `Bearer ${s.a}` } }).catch(() => {});
     this.changed();
+  }
+
+  async all(path, order) {
+    const rows = []; for (let at = 0; ; at += 1000) { const part = await this.call(`${path}&order=${order}&limit=1000&offset=${at}`); rows.push(...part); if (part.length < 1000) return rows; }
+  }
+  async add(table, on, rows) {
+    for (let i = 0; i < rows.length; i += 500) await this.call(`${table}?on_conflict=${on}`, { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: rows.slice(i, i + 500).map(x => ({ user_id: this.s.id, ...x })) });
   }
 
   // Brings in what other devices saved, then sends what this one has. Adds up, never overwrites.
@@ -68,23 +76,24 @@ export class Cloud {
     try {
       do {
         this.again = false; const d = this.store.d;
-        const [p] = await this.call('trainer_profiles?select=chess_user,start_at,plan,plan_at'), rows = [];
-        for (let at = 0; ; at += 1000) { const part = await this.call(`trainer_results?select=game,at,code&order=at,game,code&limit=1000&offset=${at}`); rows.push(...part); if (part.length < 1000) break; }
+        const [p] = await this.call('trainer_profiles?select=chess_user,start_at,plan,plan_at'), rows = await this.all('trainer_results?select=game,at,code', 'at,game,code');
+        const done = await this.all('trainer_practice?select=drill,at,idea,how,level,code,hints,misses,ms,fresh', 'at,drill'), [f] = await this.call('trainer_focus?select=lead,also,rest,start,size,note,set_at,until_at');
+        if (!this.games.size) for (const g of await this.all('trainer_games?select=game', 'game')) this.games.add(g.game);
         if (!this.on) return;
         for (const x of rows) this.sent.add(`${x.game}|${x.at}|${x.code}`);
+        for (const x of done) this.sent.add(`${x.drill}|${x.at}`);
         if (p) {
-          const got = this.store.merge({ user: p.chess_user, start: p.start_at, plan: p.plan, planAt: p.plan_at, events: rows.map(x => [x.game, x.at, x.code]) });
+          const got = this.store.merge({ user: p.chess_user, start: p.start_at, plan: p.plan, planAt: p.plan_at, events: rows.map(x => [x.game, x.at, x.code]), tries: done.map(x => [x.drill, x.at, x.idea, x.how, x.level, x.code, x.hints, x.misses, x.ms, x.fresh ? 1 : 0]) });
           if (got?.wrongUser) { this.error = { user: got.wrongUser }; return; }
         }
+        d.focus = f ? { lead: f.lead, also: f.also, rest: f.rest, start: f.start, size: f.size, note: f.note, at: f.set_at, until: f.until_at } : null; this.store.save();
         if (d.user && d.start) {
           const same = p && p.start_at === d.start && p.plan === d.plan && p.plan_at === (d.planAt || 0);
           if (!same) await this.call('trainer_profiles?on_conflict=user_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=minimal', body: { user_id: this.s.id, chess_user: d.user, start_at: d.start, plan: d.plan, plan_at: d.planAt || 0 } });
-          const fresh = d.events.filter(e => !this.sent.has(e.join('|')));
-          for (let i = 0; i < fresh.length; i += 500) {
-            const part = fresh.slice(i, i + 500);
-            await this.call('trainer_results?on_conflict=user_id,game,at,code', { method: 'POST', prefer: 'resolution=ignore-duplicates,return=minimal', body: part.map(([game, at, code]) => ({ user_id: this.s.id, game, at, code })) });
-            part.forEach(e => this.sent.add(e.join('|')));
-          }
+          const fresh = d.events.filter(e => !this.sent.has(e.join('|'))), tries = d.tries.filter(t => !this.sent.has(t[0] + '|' + t[1])), games = this.finished().filter(g => !this.games.has(g.game));
+          await this.add('trainer_results', 'user_id,game,at,code', fresh.map(([game, at, code]) => ({ game, at, code }))); fresh.forEach(e => this.sent.add(e.join('|')));
+          await this.add('trainer_practice', 'user_id,drill,at', tries.map(([drill, at, idea, how, level, code, hints, misses, ms, n]) => ({ drill, at, idea, how, level, code, hints, misses, ms, fresh: n === 1 }))); tries.forEach(t => this.sent.add(t[0] + '|' + t[1]));
+          await this.add('trainer_games', 'user_id,game', games); games.forEach(g => this.games.add(g.game));
         }
         this.synced = Date.now();
       } while (this.again);

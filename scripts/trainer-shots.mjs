@@ -41,7 +41,7 @@ async function draw(name, type, device, scheme) {
   // Holds every running movement at one moment, so a picture can be taken in the middle of it.
   const hold = (ms) => page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms);
   const play = () => page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
-  const put = (events) => page.evaluate(([s, e]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e })), [seed, events]);
+  const put = (events, more = {}) => page.evaluate(([s, e, m]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e, ...m })), [seed, events, more]);
   const press = (label) => page.getByRole('button', { name: label, exact: true }).click();
 
   await page.goto(origin); await page.waitForTimeout(900); await shot('welcome');
@@ -68,6 +68,21 @@ async function draw(name, type, device, scheme) {
   await press('Lessons'); await page.waitForTimeout(1200); await shot('lessons'); await shot('lessons-full', true);
   for (const l of await page.locator('.lessons .row').all()) if (/Five questions|Loose pieces/.test(await l.textContent())) { await l.click(); await page.waitForTimeout(900); await shot(`lesson-${(await page.locator('.ask').textContent()).slice(0, 5).trim()}-full`, true); await page.locator('.quit').click(); await page.waitForTimeout(700); }
   await press('Settings'); await page.waitForTimeout(900); await shot('settings-full', true);
+  // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
+  const clean = newest.map((d) => [d.id, Date.now() - 3600000, 2]), bank = JSON.parse(readFileSync(join(ROOT, 'bank-1.json'), 'utf8')).drills;
+  const settle = async (ms = 1100) => { await page.waitForTimeout(ms); };
+  await put(clean); await page.reload(); await settle(1800); await shot('drills-today-full', true);
+  await press('Drills'); await settle(); await shot('drills-first'); await shot('drills-first-full', true);
+  const only = async (how, ask) => { const id = bank.find((b) => b[2] === how && (!ask || b[5] === ask) && b[3] > 850)[0]; await page.evaluate(async (i) => { const m = await import('/js/app.js'); const x = m.ui.bank.get(i); m.open([{ x, s: { reviewed: false }, c: { pick: { id: i }, idea: x.train, why: 'lead', fresh: true } }], 'drills'); }, id); await settle(); return bank.find((b) => b[0] === id); };
+  await only('win'); await shot('drill-win'); await press('Show me'); await settle(1600); await shot('drill-win-done-full', true); await press('Close'); await settle();
+  await only('hold'); await shot('drill-hold'); await press('Give me a hint'); await settle(700); await shot('drill-hold-hint'); await press('Close'); await settle();
+  const no = await only('safe', 'no'); await shot('drill-safe'); await press('No, it is not'); await settle(800); await shot('drill-prove');
+  const u = no[20].split(' ')[0]; await page.locator(`[data-sq=${u.slice(0, 2)}]`).click(); await page.locator(`[data-sq=${u.slice(2, 4)}]`).click(); await settle(1600); await shot('drill-safe-done'); await shot('drill-safe-done-full', true); await press('Close'); await settle();
+  const ideas = { force: [6, 24], threat: [2, 26], count: [5, 17], king: [7, 12], fork: [8, 26], guard: [4, 9], backrank: [7, 8], loose: [2, 3] }, tries = []; let n = 0;
+  for (const [idea, [good, all]] of Object.entries(ideas)) bank.filter((b) => b[1] === idea).slice(0, all).forEach((b, k) => { const late = k >= all - 8; tries.push([b[0], Date.now() - (all - k) * 86400000 * 0.8 - n++ * 1000 - 90000000, idea, b[2], b[3], (late ? k - all + 8 < good : idea === 'fork' ? k % 4 === 0 : k % 2) ? 2 : k % 3 ? 0 : 1, 0, 0, 40000, 1]); });
+  for (let k = 0; k < 3; k++) { const b = bank.filter((q) => q[1] === 'threat')[60 + k]; tries.push([b[0], Date.now() - 60000 * (4 - k), 'threat', b[2], b[3], k === 1 ? 0 : 2, 0, 0, 40000, 1]); }
+  await put(clean, { tries, focus: { lead: 'threat', also: ['force'], rest: [], start: {}, size: null, note: 'Most of your lost games turn on a threat you did not see. For the next two weeks, stop on every move and ask what their last move wants.', at: Date.now() - 86400000, until: Date.now() + 864000000 } });
+  await page.reload(); await settle(1800); await press('Drills'); await settle(); await shot('drills-later'); await shot('drills-later-full', true);
   await browser.close();
 }
 const only = process.env.ONLY;
