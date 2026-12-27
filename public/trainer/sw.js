@@ -1,8 +1,8 @@
 // Keeps the app and the engine on the device so saved mistakes work with no connection.
 // Raise V after any change to the app. BIG holds what never changes under the same name, so a new version is quick to fetch.
-const V = 'chesstrainer-5', BIG = 'chesstrainer-big-1';
+const V = 'chesstrainer-6', BIG = 'chesstrainer-big-1';
 const CODE = ['./', 'style.css', 'manifest.webmanifest', 'vendor/chess.js', ...['app', 'pull', 'cloud', 'store', 'games', 'analyse', 'facts', 'rules', 'engine', 'board'].map(f => `js/${f}.js`)];
-const SAME = ['engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2', 'icons/icon-192.png', 'icons/icon-180.png', 'pieces/board.svg',
+const SAME = ['engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'fonts/mona-sans-latin-wdth-normal.woff2', 'img/felt.png', 'icons/icon-192.png', 'icons/icon-180.png', 'pieces/board.svg',
   ...['w', 'b'].flatMap(c => [...'kqrbnp'].map(p => `pieces/${c}${p}.svg`))];
 async function keepSame() {
   const c = await caches.open(BIG);

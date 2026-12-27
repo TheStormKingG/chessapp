@@ -26,6 +26,11 @@ on:
   # So a branch can be checked before it has a pull request, and so this can be
   # re-run by hand after a flake.
   workflow_dispatch:
+    inputs:
+      trainer_shots:
+        description: Only draw the trainer's screens (WebKit and Chromium), without the checks
+        type: boolean
+        default: false
 
 # A force-push supersedes the run it replaces. Per-ref, so two branches never
 # cancel each other.
@@ -37,7 +42,22 @@ permissions:
   contents: read
 
 jobs:
+  trainer-shots:
+    if: inputs.trainer_shots
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium webkit --with-deps
+      - run: node scripts/trainer-shots.mjs
+        env:
+          PRINT: '1'
   check:
+    if: ${{ !inputs.trainer_shots }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

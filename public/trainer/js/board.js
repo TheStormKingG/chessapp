@@ -12,8 +12,9 @@ export function place(el, sq, flip) {
   el.style.left = (flip ? 7 - f : f) * 12.5 + '%'; el.style.top = (flip ? 7 - r : r) * 12.5 + '%';
 }
 
-export function miniBoard(fen, flip) {
+export function miniBoard(fen, flip, last = []) {
   const b = document.createElement('span'); b.className = 'mini'; b.setAttribute('aria-hidden', 'true');
+  for (const sq of last) { const m = document.createElement('i'); m.className = (FILES.indexOf(sq[0]) + +sq[1]) % 2 ? 'was dk' : 'was lt'; place(m, sq, flip); b.append(m); }
   for (const row of new Chess(fen).board()) for (const p of row) if (p) { const i = pieceImg(p); place(i, p.square, flip); b.append(i); }
   return b;
 }
@@ -37,7 +38,7 @@ export class Board {
   }
   set(fen, { move = null, last = null } = {}) {
     this.fen = fen; this.chess = new Chess(fen); this.sel = null;
-    this.layer.textContent = ''; this.at = {};
+    const hit = move && move.captured && this.at?.[move.to]; this.layer.textContent = ''; this.at = {};
     for (const row of this.chess.board()) for (const p of row) if (p) { const i = pieceImg(p); place(i, p.square, this.flip); this.at[p.square] = i; this.layer.append(i); }
     for (const [n, b] of Object.entries(this.sq)) { const p = this.chess.get(n); b.setAttribute('aria-label', p ? `${n}, ${side(p.color).toLowerCase()} ${NAME[p.type]}` : n); }
     this.last = move ? [move.from, move.to] : last ? [last.from, last.to] : [];
@@ -46,7 +47,8 @@ export class Board {
     if (i && i.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const d = (a, b) => (parseFloat(a) - parseFloat(b)) / 12.5 * 100 + '%';
       const g = document.createElement('i'); place(g, move.from, this.flip);
-      i.animate([{ transform: `translate(${d(g.style.left, i.style.left)}, ${d(g.style.top, i.style.top)})` }, { transform: 'none' }], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)' });
+      i.animate([{ transform: `translate(${d(g.style.left, i.style.left)}, ${d(g.style.top, i.style.top)})` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      if (hit && hit !== i) { this.layer.prepend(hit); hit.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease', fill: 'forwards' }).onfinish = () => hit.remove(); }
     }
   }
   mark(marks) { this.marks = marks || {}; this.paint(); }

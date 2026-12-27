@@ -66,14 +66,30 @@ function span(sec) {
   const m = Math.floor(sec / 60); return plural(m, 'minute');
 }
 
-// Seven-part numbers like the ones on a tournament clock.
-const SEG = { a: 'M4 2H20L16 6H8Z', b: 'M22 4V19L20 21L18 19V8Z', c: 'M22 25V40L18 36V25L20 23Z', d: 'M4 42H20L16 38H8Z', e: 'M2 25L4 23L6 25V36L2 40Z', f: 'M2 4L6 8V19L4 21L2 19Z', g: 'M5 22L8 20H16L19 22L16 24H8Z' };
-const LIT = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abcdfg'];
-function digits(n) {
-  const NS = 'http://www.w3.org/2000/svg', s = String(Math.min(99, n)).padStart(2, ' '), svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 54 44'); svg.setAttribute('class', 'lcd'); svg.setAttribute('aria-hidden', 'true');
-  [...s].forEach((ch, i) => { for (const k in SEG) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', SEG[k]); p.setAttribute('transform', `translate(${i * 29 + 1} 0)`); p.setAttribute('fill', ch !== ' ' && LIT[+ch].includes(k) ? '#16200f' : '#adb99a'); svg.append(p); } });
+// Line drawings, one weight throughout.
+const ICON = {
+  today: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'], mistakes: ['M5 20V12', 'M12 20V5', 'M19 20v-5'], settings: ['M4 8h9', 'M19 8h1', 'M4 16h1', 'M11 16h9', 'M16 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2', 'M8 13.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2'],
+  back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'icon ' + name); svg.setAttribute('aria-hidden', 'true');
+  for (const d of ICON[name]) { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('pathLength', '1'); svg.append(p); }
   return svg;
+}
+
+// ---------- moving between screens ----------
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const OUT = 'cubic-bezier(.23, 1, .32, 1)';
+let entered = -1e9, lastTab = null;
+const enter = () => { entered = performance.now(); };
+// Changes the screen. Where the browser can, the small board he pressed grows into the big one.
+function swap(change, from) {
+  if (!document.startViewTransition || still() || document.visibilityState !== 'visible') return change();
+  from?.classList.add('lifted');
+  const t = document.startViewTransition(change), quiet = () => {};
+  t.ready.catch(quiet); t.updateCallbackDone.catch(quiet);
+  t.finished.catch(quiet).then(() => document.querySelectorAll('.lifted').forEach(e => e.classList.remove('lifted')));
 }
 
 // ---------- engine ----------
@@ -173,17 +189,30 @@ const ERR = {
 };
 export function paint() {
   if (drill) return;
-  const y = scrollY;
-  root.replaceChildren(D().user ? shell() : welcome());
+  const y = scrollY, age = performance.now() - entered, page = D().user ? shell() : welcome();
+  if (age < 900) { page.classList.add('enter'); page.style.setProperty('--age', -Math.round(age) + 'ms'); }   // a repaint picks the entrance up where it was
+  root.replaceChildren(page);
   scrollTo(0, y);
 }
+const TABS = [['today', 'Today'], ['mistakes', 'Mistakes'], ['settings', 'Settings']];
+function go(k) { tab = k; filter = null; enter(); paint(); scrollTo(0, 0); }
 function shell() {
-  const page = { today, mistakes, settings }[tab]();
+  const page = { today, mistakes, settings }[tab](), at = TABS.findIndex(t => t[0] === tab), was = lastTab ?? at; lastTab = at;
+  const knob = h('span.knob', { 'aria-hidden': 'true' }); knob.style.transform = `translateX(${at * 100}%)`;
+  if (was !== at && knob.animate && !still()) knob.animate([{ transform: `translateX(${was * 100}%)` }, { transform: `translateX(${at * 100}%)` }], { duration: 320, easing: OUT });
   return h('div.shell', {},
     h('header.top', {}, h('strong.brand', {}, 'Chess Trainer'),
-      h('nav.tabs', { 'aria-label': 'Main' }, [['today', 'Today'], ['mistakes', 'Mistakes'], ['settings', 'Settings']].map(([k, l]) => btn(l, () => { tab = k; filter = null; paint(); scrollTo(0, 0); }, '', { 'aria-current': tab === k ? 'page' : null })))),
+      h('nav.tabs', { 'aria-label': 'Main' }, knob, TABS.map(([k, l]) => h('button', { type: 'button', onclick: () => go(k), 'aria-current': tab === k ? 'page' : null }, icon(k), l)))),
     store.full && h('p.warn', { role: 'alert' }, 'This browser has no room left to save your progress. Copy your progress out in Settings.'),
     page);
+}
+
+// A roll-up club board lying on the table, with one more underneath for each loss still waiting (three at most).
+function table(l, under, onclick, label) {
+  const x = l?.x, b = miniBoard(x ? x.fen || x.finalFen || START : START, x?.color === 'b', x?.fen && x.last ? [x.last.from, x.last.to] : []);
+  if (l) b.dataset.id = x.id;
+  const cls = 'table.under' + Math.min(2, Math.max(0, under - 1));
+  return onclick ? h('button.' + cls, { type: 'button', 'aria-label': label, onclick: () => onclick(b) }, b) : h('div.' + cls, {}, b);
 }
 
 function welcome(msg) {
@@ -197,7 +226,7 @@ function welcome(msg) {
     catch (x) { note.textContent = x.kind === 'name' ? 'Chess.com has no player with that name. Check the spelling.' : ERR[x.kind] || ERR.other; b.disabled = false; b.textContent = 'Load my games'; }
   };
   const b = h('button.' + (cloud.ready && !cloud.on ? 'second' : 'main'), { type: 'submit' }, 'Load my games');
-  const el = h('main.welcome', {}, h('div.clock.big', {}, face(0, ''), face(0, '')),
+  const el = h('main.welcome', {}, table(null, 1),
     h('h1', {}, 'Your losses are the lesson.'),
     h('p.lead', {}, 'Each game you lose becomes one position. You find the better move, and the same mistake comes back days later until you stop making it.'),
     cloud.on ? h('p.signed', {}, `Signed in as ${cloud.email}. `, btn('Sign out', () => cloud.signOut(), 'link')) : cloud.ready && h('div.google', {}, googleBtn('main'), h('p.small', {}, 'Your results are then the same on your phone and computer.'), h('p.or', {}, 'or start without signing in')),
@@ -206,11 +235,6 @@ function welcome(msg) {
     h('p.small', {}, `This page never asks for a password. Your finished games are already public on Chess.com, and ${cloud.on ? 'your results are saved under your Google account.' : 'without signing in, your results stay on this device.'}`),
     !cloud.on && h('details', {}, h('summary', {}, 'I already use this on another device'), pasteBox()));
   return el;
-}
-
-function face(n, label, on, onclick) {
-  const kids = [h('span.glass', {}, digits(n)), label && h('span.cap', {}, label)];
-  return onclick ? h('button.face' + (on ? '.on' : ''), { type: 'button', onclick, 'aria-label': `${n} ${label}` }, kids) : h('span.face' + (on ? '.on' : ''), {}, kids);
 }
 
 function statusBox() {
@@ -230,25 +254,29 @@ function paintStatus() { const b = document.getElementById('status'); if (b) { i
 function today() {
   const w = waiting(), n = w.fresh.length, m = w.back.length, played = store.today(), plan = D().plan;
   let title, text, action;
-  if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.'; action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh'), 'main'); }
-  else if (m) { title = m === 1 ? 'An old mistake is back' : `${m} old mistakes are back`; text = 'See if you still find the better move.'; action = btn(m === 1 ? 'Try it again' : `Try the first one`, () => start('back'), 'main'); }
+  if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.'; action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh', root.querySelector('.table .mini')), 'main'); }
+  else if (m) { title = m === 1 ? 'An old mistake is back' : `${m} old mistakes are back`; text = 'See if you still find the better move.'; action = btn(m === 1 ? 'Try it again' : `Try the first one`, () => start('back', root.querySelector('.table .mini')), 'main'); }
   else if (live.busy && !w.all.length) { title = 'Getting your games'; text = 'Your first loss will be ready in under a minute. Keep this open.'; }
   else if (!w.all.length) { title = 'No losses to review yet'; text = 'When you lose a rapid game on Chess.com, it shows up here.'; }
   else if (played.length >= plan) { title = 'Nothing is waiting'; text = `You have played ${plural(played.length, 'game')} today, and your plan is ${plan}. A good place to stop.`; }
   else { title = "Nothing is waiting. You're clear to play"; text = w.later.length ? `Your next mistake comes back ${due(w.later[0].s.due)}.` : ''; action = h('a.main', { href: 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener noreferrer' }, 'Play on Chess.com'); }
 
+  const top = w.fresh[0] || w.back[0], which = n ? 'fresh' : 'back';
   return h('main.today', {},
     h('section.hero', {},
-      h('div.clock', {}, face(n, n === 1 ? 'loss to review' : 'losses to review', n > 0, n ? () => start('fresh') : null), face(m, m === 1 ? 'mistake is back' : 'mistakes are back', !n && m > 0, m ? () => start('back') : null)),
-      h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox()),
+      table(top, n || m || 1, top && (b => start(which, b)), top && `Look at your loss to ${top.x.opp}`),
+      h('div.say', {}, top && h('p.whose', {}, `Against ${top.x.opp}, ${when(top.x.end)}`), h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox())),
     h('div.side', {},
-      h('section', {}, h('h2', {}, 'Today'), played.length
-        ? h('p.games', {}, played.map(g => h('span.res.' + g.result, { title: `${g.result} against ${g.opp}` }, { win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result])), h('span.of', {}, `${plural(played.length, 'game')} played, your plan is ${plan}`))
-        : h('p.quiet', {}, `No games yet today. Your plan is ${plan}.`)),
+      h('section.day', {}, h('h2', {}, 'Today'), slots(played, plan), h('p.quiet', {}, played.length ? `${plural(played.length, 'game')} played, your plan is ${plan}` : `No games yet today. Your plan is ${plan}.`)),
       n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
       m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
       w.later.length > 0 && h('section', {}, h('h2', {}, 'Coming back'), h('ul.list', {}, w.later.slice(0, 4).map(l => row(l)))),
-      !asApp() && h('p.hint', {}, btn('Save this as an app', () => { tab = 'settings'; paint(); document.getElementById('asapp').scrollIntoView?.(); }, 'link'))));
+      !asApp() && h('p.hint', {}, btn('Save this as an app', () => { tab = 'settings'; enter(); paint(); document.getElementById('asapp').scrollIntoView?.(); }, 'link'))));
+}
+
+// One disc for each game he played today, and an empty one for each still in his plan.
+function slots(played, plan) {
+  return h('p.slots', {}, played.map(g => h('span.res.' + g.result, { title: `${g.result} against ${g.opp}` }, { win: 'Won', loss: 'Lost', draw: 'Drew' }[g.result])), Array.from({ length: Math.max(0, plan - played.length) }, () => h('span.res.open', { 'aria-hidden': 'true' })));
 }
 
 function stateText({ x, s }) {
@@ -258,9 +286,9 @@ function stateText({ x, s }) {
   return s.due <= Date.now() ? 'Back today' : `Back ${due(s.due)}`;
 }
 function row(l, showKind) {
-  const { x, s } = l;
-  return h('li', {}, h('button.row', { type: 'button', onclick: () => open([l], 'one') },
-    miniBoard(x.fen || x.finalFen || START, x.color === 'b'),
+  const { x, s } = l, mini = miniBoard(x.fen || x.finalFen || START, x.color === 'b'); mini.dataset.id = x.id;
+  return h('li', {}, h('button.row', { type: 'button', onclick: e => open([l], 'one', e.currentTarget.querySelector('.mini')) },
+    mini,
     h('span.txt', {}, h('b', {}, `Against ${x.opp}`), h('span', {}, `${cap(when(x.end))}. ${cap(HOW[x.how] || 'you lost')} on move ${x.moves}.`), showKind && s.reviewed && h('span', {}, KINDS[x.kind].name + '.'), h('span.tag' + (s.fixed ? '.ok' : !s.reviewed ? '.new' : ''), {}, stateText(l)))));
 }
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -310,7 +338,7 @@ function settings() {
     h('section', { id: 'asapp' }, h('h2', {}, 'Save it as an app'), appBox()),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
-      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Atkinson Hyperlegible Next. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
+      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
 }
 function signedIn() {
   const e = cloud.error;
@@ -324,14 +352,18 @@ function confirmErase() {
     h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); if (cloud.on) cloud.signOut(); store.clear(); tab = 'today'; paint(); }, 'danger solid')));
   root.append(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 }
-function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body.append(e); setTimeout(() => e.remove(), 3500); }
+function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body.append(e); setTimeout(() => { e.classList.add('gone'); setTimeout(() => e.remove(), 200); }, 3500); }
 
 // ---------- the drill ----------
-function start(which) { const w = waiting(); open(which === 'fresh' ? w.fresh : w.back, which); }
-export function open(list, mode) {
-  drill = { list, i: 0, mode, total: list.length }; show();
+function start(which, from) { const w = waiting(); open(which === 'fresh' ? w.fresh : w.back, which, from); }
+export function open(list, mode, from) {
+  drill = { list, i: 0, mode, total: list.length }; swap(() => show(), from);
 }
-function close() { drill = null; paint(); scrollTo(0, 0); fresh(); }
+function close() {
+  const id = drill.list[drill.i].x.id; drill = null;
+  if (newer) { paint(); fresh(); return; }
+  swap(() => { paint(); scrollTo(0, 0); const to = [...root.querySelectorAll('.mini')].find(b => b.dataset.id === id); if (document.startViewTransition) to?.classList.add('lifted'); });
+}
 
 // `was` is the place he had reached before the app reloaded.
 function show(was) {
@@ -339,23 +371,27 @@ function show(was) {
   const again = s.reviewed, who = side(x.color), flip = x.color === 'b';
   const board = new Board({ flip, onMove: m => moved(m) });
   const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' }), view = h('div.view', { hidden: true });
-  const head = h('header.dtop', {}, btn('Close', close, 'link'), h('span', {}, drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
+  // The heading, with a mark drawn beside it when there is a verdict.
+  const say_ = (text, mood) => { ask.className = 'ask' + (mood ? ' ' + mood : ''); fill(ask, mood && icon(mood), text); };
+  const deal = (...kids) => { fill(panel, ...kids); panel.classList.remove('deal'); void panel.offsetWidth; panel.classList.add('deal'); };
+  const head = h('header.dtop', {}, h('button.quit', { type: 'button', onclick: close }, icon('back'), 'Close'), h('span', {}, drill.total > 1 ? `${drill.i + 1} of ${drill.total}` : again ? 'Again' : 'Review'));
   const about = h('p.about', {}, `Against ${x.opp}, ${when(x.end)}`);
-  root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, h('div.bcol', {}, board.el, view), h('div.pcol', {}, panel, about))));
+  const bcol = h('div.bcol', {}, board.el, view);
+  root.replaceChildren(h('main.drill', {}, head, ask, h('div.dcols', {}, bcol, h('div.pcol', {}, panel, about))));
   scrollTo(0, 0);
   const next = drill.i + 1 < drill.list.length;
-  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; show(); } else close(); }, 'main');
+  const nextBtn = () => btn(next ? (drill.mode === 'back' ? 'Next mistake' : 'Next loss') : 'Done', () => { if (next) { drill.i++; swap(() => show()); } else close(); }, 'main');
 
   if (!x.fen) {
-    board.set(x.finalFen || START); ask.textContent = 'No single mistake to drill';
-    fill(panel, h('p', {}, x.note), h('p.small', {}, 'This is how the board looked at the end.'), h('p', {}, link(x)), nextBtn());
+    board.set(x.finalFen || START); say_('No single mistake to drill');
+    deal(h('p', {}, x.note), h('p.small', {}, 'This is how the board looked at the end.'), h('p', {}, link(x)), nextBtn());
     if (!s.reviewed) store.record(x.id, READ);
     return;
   }
   const pick = u => { const c = new Chess(x.fen); return tryPlay(c, u); };
   const reset = () => {
     st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = false; board.mark(st.hints ? { hint: st.hints > 1 ? [x.best.u.slice(0, 2), x.best.u.slice(2, 4)] : [x.best.u.slice(0, 2)] } : {});
-    ask.textContent = `${who} to move. Find the better move.`;
+    say_(`${who} to move. Find the better move.`);
     const bm = pick(x.best.u);
     fill(panel, 
       h('p', {}, st.hints > 1 ? `Move the piece on ${bm.from} to ${bm.to}.` : st.hints ? `Look at the piece on ${bm.from}.` : again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${side(x.color === 'w' ? 'b' : 'w')} just played ${x.last.san}.` : ''}`),
@@ -371,11 +407,11 @@ function show(was) {
     if (!drill || drill.list[drill.i].x !== x || !board.el.isConnected) return;
     if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m.san);
     st.phase = 'wrong'; const try2 = btn('Try again', reset, 'main');
-    if (r.verdict === 'unknown') { ask.textContent = "I couldn't check that move"; fill(panel, h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
-    if (r.verdict === 'close') { ask.textContent = 'Close, but there is better'; board.mark({ hint: [m.to] }); fill(panel, h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
-    st.misses++; ask.textContent = r.verdict === 'same' ? 'That is what you played in the game' : 'Not that one';
+    if (r.verdict === 'unknown') { say_("I couldn't check that move"); deal( h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
+    if (r.verdict === 'close') { say_('Close, but there is better'); board.mark({ hint: [m.to] }); deal( h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
+    st.misses++; say_(r.verdict === 'same' ? 'That is what you played in the game' : 'Not that one', 'bad');
     board.mark({ bad: [m.to] });
-    fill(panel, h('p', {}, r.why.text), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
+    deal(h('p', {}, r.why.text), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
     if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); } }, 700);
   }
   function done(how, san, before = false) {
@@ -383,25 +419,26 @@ function show(was) {
     st.phase = 'done'; st.done = { how, san }; board.locked = true;
     if (!before) store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
     const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
-    ask.textContent = shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`;
+    say_(shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`, shown ? '' : 'good');
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
-    const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }), now = h('span.now', { role: 'status' });
+    const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }, h('span.knob', { 'aria-hidden': 'true' })), now = h('span.now', { role: 'status' });
     const look = m => btn(m === 'better' ? 'Better move' : 'Your game', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
-    const back = btn('Back', () => { at--; draw(); }, 'second'), fwd = btn('Next', () => { at++; draw(); }, 'second');
+    const back = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), 'Back'), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, 'Next', icon('next'));
     tabs.append(better, game);
     const draw = () => {
       const { fen, line } = lines[mode], c = new Chess(fen), ms = []; for (const u of line) { const q = tryPlay(c, u); if (!q) break; ms.push(q); }
       at = Math.max(0, Math.min(at, ms.length)); const cur = ms[at - 1];
       board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
-      better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
+      tabs.dataset.on = mode; better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
       now.textContent = cur ? `${side(cur.color)}: ${cur.san}` : 'Before the move'; back.disabled = at === 0; fwd.disabled = at === ms.length;
     };
     draw();
     // The bar and the buttons sit right under the board, so the pieces stay in sight while he steps through.
-    fill(view, h('div.odds', {}, h('span', {}, 'Your chances out of 100'), h('b', {}, `${x.before} before, ${x.after} after`), odds(x.before, x.after)), tabs, h('div.steps', {}, back, now, fwd));
+    fill(view, h('div.odds', {}, h('span', {}, 'Your chances out of 100'), h('b', {}, `${x.before} before, ${x.after} after`), odds(x.before, x.after, before)), tabs, h('div.steps', {}, back, now, fwd));
     view.hidden = false;
+    bcol.classList.toggle('deal', !before);
     const pace = x.used != null && x.clock != null ? `You spent ${span(x.used)} on this move and had ${span(x.clock)} left.` : null;
-    fill(panel, 
+    deal(
       how === 'good' ? h('p', {}, `The computer's first choice is ${bm.san}, and yours is about as good.`) : null,
       h('section.why.good', {}, h('h2', {}, 'Why it works'), h('p', {}, x.good.text)),
       h('section.why.bad', {}, h('h2', {}, `In the game you played ${pm.san}`), h('p', {}, x.bad.text), pace && h('p.small', {}, pace)),
@@ -413,14 +450,19 @@ function show(was) {
   if (was?.done) done(was.done.how, was.done.san, true); else reset();
 }
 function link(x) { return h('a', { href: /^https:\/\/www\.chess\.com\//.test(x.url) ? x.url : 'https://www.chess.com/', target: '_blank', rel: 'noopener noreferrer' }, 'See the whole game on Chess.com'); }
-function odds(a, b) { const t = h('span.track', { 'aria-hidden': 'true' }), x = h('span.was'), y = h('span.isnow'); x.style.width = a + '%'; y.style.width = b + '%'; t.append(x, y); return t; }
+function odds(a, b, settled) {
+  const t = h('span.track', { 'aria-hidden': 'true' }), was = h('span.was'), now = h('span.isnow');
+  was.style.transform = `scaleX(${a / 100})`; now.style.transform = `scaleX(${b / 100})`; t.append(was, now);
+  if (!settled && now.animate && !still()) now.animate([{ transform: `scaleX(${a / 100})` }, { transform: `scaleX(${b / 100})` }], { duration: 900, delay: 260, easing: 'cubic-bezier(.65, 0, .2, 1)', fill: 'backwards' });
+  return t;
+}
 
 // ---------- start ----------
 addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
 addEventListener('online', () => cloudSync());
 export const ui = { get drill() { return drill; }, store, live, cloud, setTab: t => { tab = t; paint(); } };
-const note = comeBack(); if (!drill) paint(); sync(); if (note) toast(note);
+const note = comeBack(); enter(); if (!drill) paint(); sync(); if (note) toast(note);
 (async () => {
   const back = await cloud.finish();
   if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
