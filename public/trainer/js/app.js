@@ -534,10 +534,11 @@ function show(was) {
       how === 'good' && h('section.why.good', {}, h('h2', {}, icon('good'), `What ${san} does`), h('p', {}, also(x, st.done.u || ''), ` The computer likes ${bm.san} a little better, and yours is about as good.`)),
       h('section.why.see.idea', {}, h('h2', {}, icon('lessons'), idea.name), h('p', {}, idea.what), idea.why && h('p', {}, idea.why), idea.fen && btn('Open this lesson', () => { st.spent = Date.now() - st.t0; openLesson(id, true); }, 'link')),
       x.ask === 'no' ? [bad_, good_] : [good_, bad_],
+      !own && [h('p.habit', {}, h('b', {}, 'Next time: '), idea.rule), h('p.back', {}, h('b', {}, 'Why you got this one: '), why_), nextBtn()],
       h('section.why.see.think', {}, h('h2', {}, icon('eye'), 'How to think it through'), h('p', {}, 'The same five questions work on every move. Here is what they find in this position.'),
         h('ol.five', {}, five.answers.map((a, i) => h('li', {}, h('b', {}, QUESTIONS[i]), h('p', {}, a.text), (a.arrows.length > 0 || a.squares?.length > 0) && btn('Show me on the board', () => { at = 0; draw(); board.arrows(a.arrows); if (a.squares) board.mark({ hint: a.squares }); board.el.scrollIntoView?.({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }); }, 'link', { 'aria-label': `Show on the board: ${QUESTIONS[i]}` }))))),
-      h('p.habit', {}, h('b', {}, 'Next time: '), idea.rule),
-      !own ? h('p.back', {}, h('b', {}, 'Why you got this one: '), why_) : h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
+      own && h('p.habit', {}, h('b', {}, 'Next time: '), idea.rule),
+      own && h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
       nextBtn(), own && h('p', {}, link(x)),
       h('details.small', {}, h('summary', {}, 'What the points mean'), h('p', {}, 'Points show what the pieces are worth: a pawn is 1, a knight or a bishop 3, a rook 5 and a queen 9. A king has no number, because losing it ends the game.')));
     ask.focus({ preventScroll: true }); scrollTo(0, 0);

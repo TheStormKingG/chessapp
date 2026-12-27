@@ -298,10 +298,11 @@ export function captions(x, first, line, at = null) {
 // Three steps of help: an idea, then the piece, then the move.
 export function hints(x) {
   const T = side(other(x.color)), c = new Chess(x.fen), b = tryPlay(new Chess(x.fen), x.best.u), n = notice(x), p = passTurn(x.fen), free = p && freeCaptures(p).length;
-  const wins = x.mateIn || /is free\.|gave up only|With best play you win/.test(x.good.text), could = p && x.bad.line[0] && tryPlay(new Chess(p), x.bad.line[0]);
+  // In a "keep everything safe" drill the danger is the point, so the first hint is about that.
+  const wins = x.how === 'hold' ? false : x.mateIn || /is free\.|gave up only|With best play you win/.test(x.good.text), could = p && x.bad.line[0] && tryPlay(new Chess(p), x.bad.line[0]);
   const red = n.arrows.filter(a => a[2] === 'bad');
   const idea = c.inCheck() ? { text: 'You are in check. There are three ways out: move the king, block the line, or take the piece giving check.', arrows: red }
-    : x.mateIn ? { text: `You can force checkmate. Start by looking at every check.`, arrows: [] }
+    : x.mateIn && x.how !== 'hold' ? { text: `You can force checkmate. Start by looking at every check.`, arrows: [] }
     : wins ? { text: 'There is something to win. Look at every check and every capture you have, even the ones that look odd.', arrows: [] }
     : free ? { text: `${T} is threatening to take something. Follow the arrow, then find a move that deals with it.`, arrows: red }
     : could ? { text: `${T} would like to play ${could.san}. Find a move that makes it harmless.`, arrows: [[could.from, could.to, 'bad']] }

@@ -29,7 +29,7 @@ for (const x of [...Object.values(seed.drills), ...Object.values(seed.log)]) x.e
 seed.start += shift; seed.events = [];
 const newest = Object.values(seed.drills).sort((a, b) => b.end - a.end);
 
-async function draw(name, type, device, scheme) {
+async function draw(name, type, device, scheme, part) {
   const browser = await type.launch(), context = await browser.newContext({ ...device, colorScheme: scheme, serviceWorkers: 'block' }), page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', name, m.text()); });
@@ -44,7 +44,9 @@ async function draw(name, type, device, scheme) {
   const put = (events, more = {}) => page.evaluate(([s, e, m]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e, ...m })), [seed, events, more]);
   const press = (label) => page.getByRole('button', { name: label, exact: true }).click();
 
-  await page.goto(origin); await page.waitForTimeout(900); await shot('welcome');
+  await page.goto(origin); await page.waitForTimeout(900);
+  if (part === 'main') {
+  await shot('welcome');
   await put([]); await page.reload(); await page.waitForTimeout(1600); await shot('today'); await shot('today-full', true);
   await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(70);
   console.log(name, 'moving parts:', await hold(130)); await shot('morph-1'); await hold(220); await shot('morph-2'); await play(); await page.waitForTimeout(700);
@@ -68,6 +70,8 @@ async function draw(name, type, device, scheme) {
   await press('Lessons'); await page.waitForTimeout(1200); await shot('lessons'); await shot('lessons-full', true);
   for (const l of await page.locator('.lessons .row').all()) if (/Five questions|Loose pieces/.test(await l.textContent())) { await l.click(); await page.waitForTimeout(900); await shot(`lesson-${(await page.locator('.ask').textContent()).slice(0, 5).trim()}-full`, true); await page.locator('.quit').click(); await page.waitForTimeout(700); }
   await press('Settings'); await page.waitForTimeout(900); await shot('settings-full', true);
+  }
+  if (part !== 'main') {
   // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
   const clean = newest.map((d) => [d.id, Date.now() - 3600000, 2]), bank = JSON.parse(readFileSync(join(ROOT, 'bank-1.json'), 'utf8')).drills;
   const settle = async (ms = 1100) => { await page.waitForTimeout(ms); };
@@ -83,9 +87,11 @@ async function draw(name, type, device, scheme) {
   for (let k = 0; k < 3; k++) { const b = bank.filter((q) => q[1] === 'threat')[60 + k]; tries.push([b[0], Date.now() - 60000 * (4 - k), 'threat', b[2], b[3], k === 1 ? 0 : 2, 0, 0, 40000, 1]); }
   await put(clean, { tries, focus: { lead: 'threat', also: ['force'], rest: [], start: {}, size: null, note: 'Most of your lost games turn on a threat you did not see. For the next two weeks, stop on every move and ask what their last move wants.', at: Date.now() - 86400000, until: Date.now() + 864000000 } });
   await page.reload(); await settle(1800); await press('Drills'); await settle(); await shot('drills-later'); await shot('drills-later-full', true);
+  }
   await browser.close();
 }
-const only = process.env.ONLY;
-if (!only || only === 'phone') await draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark');
-if (!only || only === 'desk') await draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light');
+const only = process.env.ONLY, jobs = [];
+if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
+if (!only || only === 'desk') for (const part of ['main', 'drills']) jobs.push(draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', part));
+await Promise.all(jobs);
 server.close();
