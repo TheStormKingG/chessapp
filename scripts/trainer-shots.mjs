@@ -68,7 +68,13 @@ async function draw(name, type, device, scheme) {
   await press('Settings'); await page.waitForTimeout(900); await shot('settings-full', true);
   await browser.close();
 }
-const only = process.env.ONLY;
-if (!only || only === 'phone') await draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark');
-if (!only || only === 'desk') await draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light');
+// Frames a second with parts of the look switched off, to see what costs the phone most.
+for (const [name, type, dev] of [['webkit', webkit, { viewport: { width: 428, height: 926 }, deviceScaleFactor: 2 }], ['chromium', chromium, { viewport: { width: 428, height: 926 }, deviceScaleFactor: 2 }]]) {
+  const browser = await type.launch(), context = await browser.newContext({ ...dev, serviceWorkers: 'block', bypassCSP: true }), page = await context.newPage();
+  await page.goto(origin); await page.evaluate((s) => localStorage.setItem('chesstrainer.v1', JSON.stringify(s)), seed); await page.reload(); await page.waitForTimeout(2500);
+  const count = () => page.evaluate(() => new Promise((ok) => { let n = 0; const end = performance.now() + 2000, f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else ok(n / 2); }; requestAnimationFrame(f); }));
+  const off = { all: '', ring: '.ring::before{animation:none!important}', filters: '.pc{filter:none!important}', shadows: '*{box-shadow:none!important}', felt: 'body::before{display:none!important}', gloss: '.mini::before{display:none!important}', nogradient: '.ring::before{background:gold!important}' , 'ring+filters': '.ring::before{animation:none!important}.pc{filter:none!important}', 'filters+shadows': '.pc{filter:none!important}*{box-shadow:none!important}', 'filters+felt': '.pc{filter:none!important}body::before{display:none!important}', everything: '.ring::before{animation:none!important}.pc{filter:none!important}*{box-shadow:none!important}body::before,.mini::before{display:none!important}' };
+  for (const [k, css] of Object.entries(off)) { const t = await page.addStyleTag({ content: css || 'x{}' }); await page.waitForTimeout(300); console.log('PERF', name, k, await count()); await t.evaluate((e) => e.remove()); }
+  await browser.close();
+}
 server.close();
