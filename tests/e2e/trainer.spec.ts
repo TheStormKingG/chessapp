@@ -29,7 +29,7 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     expect(Math.abs(board!.width - board!.height)).toBeLessThan(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole('button', { name: 'Show me' }).click();
-    await expect(page.getByText('Why it works')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Why Nd2 works' })).toBeVisible();
     // The bar, the switch and the step buttons sit right under the board, all in sight at once, and stay put.
     const spot = async (sel: string) => (await page.locator(sel).boundingBox())!;
     const inOrder = async () => {

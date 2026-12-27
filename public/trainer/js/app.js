@@ -1,11 +1,12 @@
 import { Cloud } from './cloud.js';
 import { Store, CLEAN, HELPED, SHOWN, READ, GAPS } from './store.js';
 import { months, month, NetError } from './games.js';
-import { analyse, judge } from './analyse.js';
+import { analyse, judge, lookMore } from './analyse.js';
 import { KINDS } from './facts.js';
 import { Engine } from './engine.js';
 import { Board, miniBoard } from './board.js';
 import { Chess, tryPlay, say, side } from './rules.js';
+import { notice, wrong, right, also, captions, hints } from './coach.js';
 import { watchPull } from './pull.js';
 
 const store = new Store(), D = () => store.d;
@@ -69,7 +70,7 @@ function span(sec) {
 // Line drawings, one weight throughout.
 const ICON = {
   today: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'], mistakes: ['M5 20V12', 'M12 20V5', 'M19 20v-5'], settings: ['M4 8h9', 'M19 8h1', 'M4 16h1', 'M11 16h9', 'M16 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2', 'M8 13.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2'],
-  back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
+  back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12', 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
 };
 function icon(name) {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
@@ -147,11 +148,18 @@ const pending = { start: 0, games: [] };
 async function work() {
   for (;;) {
     const todo = Object.values(D().todo).sort((a, b) => b.end - a.end); live.left = todo.length;
-    if (!todo.length) return;
+    if (!todo.length) return deepen();
     const g = todo[0]; live.game = g; live.part = 0; paintStatus();
     const x = await withEngine(e => analyse(e, g, p => { live.part = p; paintStatus(); }), 240000);
+    if (x.fen) try { x.more = await withEngine(e => lookMore(e, x), 60000); } catch { /* it is tried again later */ }
     store.addDrill(x); store.save(); if (!drill) paint();
   }
+}
+// Losses checked before the explanations grew get their extra look now, quietly, the ones waiting first.
+async function deepen() {
+  live.game = null; paintStatus();
+  const w = waiting(), l = [...w.fresh, ...w.back, ...w.later].map(q => q.x).filter(x => x.fen && !x.more).slice(0, 40);
+  for (const x of l) { if (Object.keys(D().todo).length) return work(); x.more = await withEngine(e => lookMore(e, x), 60000); store.save(); }
 }
 export async function more(n = 10) {
   // Reach back for older losses.
@@ -339,7 +347,7 @@ function settings() {
     h('section', { id: 'asapp' }, h('h2', {}, 'Save it as an app'), appBox()),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
-      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
+      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, with shading added here, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
 }
 function signedIn() {
   const e = cloud.error;
@@ -390,13 +398,16 @@ function show(was) {
     return;
   }
   const pick = u => { const c = new Chess(x.fen); return tryPlay(c, u); };
+  const help = hints(x), foe = side(x.color === 'w' ? 'b' : 'w');
   const reset = () => {
-    st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = false; board.mark(st.hints ? { hint: st.hints > 1 ? [x.best.u.slice(0, 2), x.best.u.slice(2, 4)] : [x.best.u.slice(0, 2)] } : {});
+    const tip = help[st.hints - 1];
+    st.phase = 'ask'; board.set(x.fen, { last: x.last }); board.locked = false; board.mark(tip?.squares ? { hint: tip.squares } : {}); board.arrows(tip?.arrows);
     say_(`${who} to move. Find the better move.`);
-    const bm = pick(x.best.u);
-    fill(panel, 
-      h('p', {}, st.hints > 1 ? `Move the piece on ${bm.from} to ${bm.to}.` : st.hints ? `Look at the piece on ${bm.from}.` : again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${side(x.color === 'w' ? 'b' : 'w')} just played ${x.last.san}.` : ''}`),
-      h('div.btns', {}, st.hints < 2 && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); }, 'second'), btn('Show me', () => done('shown'), 'link')));
+    fill(panel,
+      tip ? h('p.tip', {}, h('b', {}, `Hint ${st.hints} of ${help.length}. `), tip.text)
+        : h('p', {}, again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${foe} just played ${x.last.san}.` : ''}`),
+      !tip && h('ol.ways', { 'aria-label': 'Before you move' }, h('li', {}, x.last ? `What does ${x.last.san} attack?` : `What is ${foe} attacking?`), h('li', {}, 'Do you have a check or a capture that wins something?'), h('li', {}, `After your move, what is ${foe}'s best reply?`)),
+      h('div.btns', {}, st.hints < help.length && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); }, 'second'), btn('Show me', () => done('shown'), 'link')));
   };
   async function moved(m) {
     if (st.phase !== 'ask') return;
@@ -406,21 +417,22 @@ function show(was) {
     try { r = await withEngine(e => judge(e, x, u), 30000); } catch { r = { verdict: 'unknown' }; }
     clearTimeout(slow);
     if (!drill || drill.list[drill.i].x !== x || !board.el.isConnected) return;
-    if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m.san);
+    if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m.san, false, u);
     st.phase = 'wrong'; const try2 = btn('Try again', reset, 'main');
     if (r.verdict === 'unknown') { say_("I couldn't check that move"); deal( h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
     if (r.verdict === 'close') { say_('Close, but there is better'); board.mark({ hint: [m.to] }); deal( h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
     st.misses++; say_(r.verdict === 'same' ? 'That is what you played in the game' : 'Not that one', 'bad');
     board.mark({ bad: [m.to] });
-    deal(h('p', {}, r.why.text), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
-    if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); } }, 700);
+    deal(h('p', {}, wrong(x.fen, u, r.why.line, r.why.mate ?? null, r.why.kind, r.why.text, x.best.u)), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
+    if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); board.arrows([[a.from, a.to, 'bad']]); } }, 700);
   }
-  function done(how, san, before = false) {
+  function done(how, san, before = false, u = '') {
     const shown = how === 'shown', clean = !shown && !st.misses && !st.hints;
-    st.phase = 'done'; st.done = { how, san }; board.locked = true;
+    st.phase = 'done'; st.done = { how, san, u }; board.locked = true;
     if (!before) store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
     const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
     say_(shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`, shown ? '' : 'good');
+    const see = notice(x), cap_ = h('p.cap', { role: 'status' });
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
     const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }, h('span.knob', { 'aria-hidden': 'true' })), now = h('span.now', { role: 'status' });
     const look = m => btn(m === 'better' ? 'Better move' : 'Your game', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
@@ -432,6 +444,9 @@ function show(was) {
       board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
       tabs.dataset.on = mode; better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
       fill(now, h('small', {}, cur ? side(cur.color) : 'Before'), ' ', h('b', {}, cur ? cur.san : 'the move')); back.disabled = at === 0; fwd.disabled = at === ms.length;
+      const c1 = cur ? captions(x, line[0], line.slice(1), at - 1)[at - 1] : null;
+      fill(cap_, c1 ? c1.text : x.last ? `The position in your game, just after ${foe} played ${x.last.san}.` : 'The position in your game.'); board.arrows(c1 ? c1.arrows : see.arrows);
+      panel.dataset.on = mode;
     };
     draw();
     // The bar and the buttons sit right under the board, so the pieces stay in sight while he steps through.
@@ -440,15 +455,18 @@ function show(was) {
     bcol.classList.toggle('deal', !before);
     const pace = x.used != null && x.clock != null ? `You spent ${span(x.used)} on this move and had ${span(x.clock)} left.` : null;
     deal(
-      how === 'good' ? h('p', {}, `The computer's first choice is ${bm.san}, and yours is about as good.`) : null,
-      h('section.why.good', {}, h('h2', {}, 'Why it works'), h('p', {}, x.good.text)),
-      h('section.why.bad', {}, h('h2', {}, `In the game you played ${pm.san}`), h('p', {}, x.bad.text), pace && h('p.small', {}, pace)),
+      cap_,
+      how === 'good' && h('section.why.good', {}, h('h2', {}, icon('good'), `What ${san} does`), h('p', {}, also(x, st.done.u || ''), ` The computer likes ${bm.san} a little better, and yours is about as good.`)),
+      h('section.why.see', {}, h('h2', {}, icon('eye'), 'What there was to see'), h('p', {}, see.text), see.arrows.length > 0 && btn('Show it on the board', () => { at = 0; draw(); board.el.scrollIntoView?.({ block: 'nearest', behavior: still() ? 'auto' : 'smooth' }); }, 'link')),
+      h('section.why.good.better', {}, h('h2', {}, icon('good'), `Why ${bm.san} works`), h('p', {}, right(x))),
+      h('section.why.bad.game', {}, h('h2', {}, icon('bad'), `Why ${pm.san} went wrong`), h('p', {}, wrong(x.fen, x.played.u, x.bad.line, /checkmate/i.test(x.bad.text) ? 1 : null, x.kind, x.bad.text, x.best.u)), pace && h('p.small', {}, pace)),
       h('p.habit', {}, h('b', {}, 'Next time: '), KINDS[x.kind].habit),
       h('p.back', {}, after.fixed ? 'You have found this four times in a row. It counts as fixed.' : `This one comes back ${due(after.due)}.`),
-      nextBtn(), h('p', {}, link(x)));
+      nextBtn(), h('p', {}, link(x)),
+      h('details.small', {}, h('summary', {}, 'What the numbers mean'), h('p', {}, 'Points show what the pieces are worth: a pawn is 1, a knight or a bishop 3, a rook 5 and a queen 9. Your chances are the computer\'s guess at how often you would win from here, out of 100.')));
     ask.focus({ preventScroll: true }); scrollTo(0, 0);
   }
-  if (was?.done) done(was.done.how, was.done.san, true); else reset();
+  if (was?.done) done(was.done.how, was.done.san, true, was.done.u); else reset();
 }
 function link(x) { return h('a', { href: /^https:\/\/www\.chess\.com\//.test(x.url) ? x.url : 'https://www.chess.com/', target: '_blank', rel: 'noopener noreferrer' }, 'See the whole game on Chess.com'); }
 function odds(a, b, settled) {

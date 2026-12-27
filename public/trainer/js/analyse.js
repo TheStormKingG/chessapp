@@ -1,5 +1,5 @@
 // Checks one lost game and builds its drill.
-import { Chess, uci, side, other } from './rules.js';
+import { Chess, uci, side, other, passTurn } from './rules.js';
 import { chance, flip, candidates, whyBad, whyBest } from './facts.js';
 
 export const FIRST_PASS = 60000, CONFIRM = 900000, ANSWER = 450000;
@@ -25,6 +25,13 @@ async function extend(engine, fen, line, opt = {}, want = 12) {
   return out;
 }
 const afterMove = (fen, u) => { const c = new Chess(fen); c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }); return c.fen(); };
+
+// Extra looks for the explanations: what the other side threatened before his move, and what the better move threatens.
+export async function lookMore(engine, x) {
+  const more = { v: 1 }, look = async fen => { const p = passTurn(fen); if (!p) return null; const [r] = await engine.search(p, { nodes: 150000 }); return r ? { line: r.pv.length > 5 ? r.pv.slice(0, 8) : await extend(engine, p, r.pv, {}, 6), mate: r.mate > 0 ? r.mate : null } : null; };
+  more.threat = await look(x.fen); more.ours = await look(afterMove(x.fen, x.best.u));
+  return more;
+}
 
 export async function analyse(engine, game, progress = () => {}) {
   const pgn = new Chess(); pgn.loadPgn(game.pgn);
@@ -83,12 +90,12 @@ export async function analyse(engine, game, progress = () => {}) {
 export async function judge(engine, drill, u) {
   if (u === drill.best.u) return { verdict: 'best', chance: drill.before };
   if (drill.ok.includes(u)) return { verdict: 'good', chance: null };
-  if (u === drill.played.u) return { verdict: 'same', chance: drill.after, why: { ...drill.bad, kind: drill.kind } };
+  if (u === drill.played.u) return { verdict: 'same', chance: drill.after, why: { ...drill.bad, kind: drill.kind, mate: /checkmate/i.test(drill.bad.text) ? 1 : null } };
   const r = await scoreAfter(engine, drill.fen, u, { nodes: ANSWER, urgent: true });
   const down = drill.before - r.chance;
   if (r.won || down <= GOOD) return { verdict: 'good', chance: Math.round(r.chance) };
   if (down <= CLOSE) return { verdict: 'close', chance: Math.round(r.chance) };
   if (!r.mate) r.line = await extend(engine, afterMove(drill.fen, u), r.line, { urgent: true });
   const why = whyBad(drill.fen, u, r.line, r.mate, whyBest(drill.fen, drill.good.line, drill.mateIn));
-  return { verdict: 'wrong', chance: Math.round(r.chance), why: { ...why, line: r.line.slice(0, 12) } };
+  return { verdict: 'wrong', chance: Math.round(r.chance), why: { ...why, mate: r.mate, line: r.line.slice(0, 12) } };
 }

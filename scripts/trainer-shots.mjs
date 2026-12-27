@@ -49,8 +49,10 @@ async function draw(name, type, device, scheme) {
   await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(70);
   console.log(name, 'moving parts:', await hold(130)); await shot('morph-1'); await hold(220); await shot('morph-2'); await play(); await page.waitForTimeout(700);
   await shot('ask');
+  await press('Give me a hint'); await page.waitForTimeout(700); await shot('hint');
   await press('Show me'); await page.waitForTimeout(60); await hold(420); await shot('answer-moving'); await play(); await page.waitForTimeout(1500); await shot('answer'); await shot('answer-full', true);
-  await press('Your game'); await press('Next'); await page.waitForTimeout(600); await shot('answer-game');
+  await press('Show it on the board'); await page.waitForTimeout(900); await shot('answer-before');
+  await press('Your game'); await press('Next'); await page.waitForTimeout(400); await press('Next'); await press('Back'); await page.waitForTimeout(600); await shot('answer-game'); await shot('answer-game-full', true);
   // A move by hand: the best one, then the verdict.
   const x = newest[1]; await page.getByRole('button', { name: 'Next loss' }).click(); await page.waitForTimeout(700);
   await page.locator(`[data-sq=${x.played.u.slice(0, 2)}]`).click(); await page.waitForTimeout(600); await shot('picked');

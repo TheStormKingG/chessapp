@@ -1,10 +1,10 @@
 // The board. Tap a piece then a square, or drag. Every square is a real button, so a keyboard works too.
 import { Chess, NAME, side } from './rules.js';
-const FILES = 'abcdefgh';
+const FILES = 'abcdefgh', SVG = 'http://www.w3.org/2000/svg';
 
 export function pieceImg(p) {
   const i = document.createElement('img');
-  i.src = `pieces/${p.color}${p.type}.svg`; i.alt = ''; i.draggable = false; i.className = 'pc';
+  i.src = `set/${p.color}${p.type}.svg`; i.alt = ''; i.draggable = false; i.className = 'pc';
   return i;
 }
 export function place(el, sq, flip) {
@@ -32,12 +32,13 @@ export class Board {
       this.sq[name] = b; this.el.append(b);
     }
     this.layer = document.createElement('div'); this.layer.className = 'layer'; this.el.append(this.layer);
+    this.air = document.createElementNS(SVG, 'svg'); this.air.setAttribute('class', 'air'); this.air.setAttribute('viewBox', '0 0 80 80'); this.air.setAttribute('aria-hidden', 'true'); this.el.append(this.air);
     this.el.addEventListener('pointerdown', e => this._down(e));
     this.el.addEventListener('click', e => { if (e.detail === 0) { const s = e.target.closest('.sq'); if (s) this._tap(s.dataset.sq); } });
     this.el.addEventListener('keydown', e => this._key(e));
   }
   set(fen, { move = null, last = null } = {}) {
-    this.fen = fen; this.chess = new Chess(fen); this.sel = null;
+    this.fen = fen; this.chess = new Chess(fen); this.sel = null; this.arrows();
     const hit = move && move.captured && this.at?.[move.to]; this.layer.textContent = ''; this.at = {};
     for (const row of this.chess.board()) for (const p of row) if (p) { const i = pieceImg(p); place(i, p.square, this.flip); this.at[p.square] = i; this.layer.append(i); }
     for (const [n, b] of Object.entries(this.sq)) { const p = this.chess.get(n); b.setAttribute('aria-label', p ? `${n}, ${side(p.color).toLowerCase()} ${NAME[p.type]}` : n); }
@@ -50,6 +51,20 @@ export class Board {
       i.animate([{ transform: `translate(${d(g.style.left, i.style.left)}, ${d(g.style.top, i.style.top)})` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
       if (hit && hit !== i) { this.layer.prepend(hit); hit.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease', fill: 'forwards' }).onfinish = () => hit.remove(); }
     }
+  }
+  // Arrows over the pieces: [from, to, 'good' or 'bad']. A knight's arrow turns the corner the way the knight goes.
+  arrows(list = []) {
+    this.air.replaceChildren(...list.map(([a, b, kind]) => {
+      const at = q => { const f = FILES.indexOf(q[0]), r = +q[1] - 1; return [(this.flip ? 7 - f : f) * 10 + 5, (this.flip ? r : 7 - r) * 10 + 5]; };
+      const [x, y] = at(a), [u, v] = at(b), dx = u - x, dy = v - y, hop = Math.abs(dx) !== Math.abs(dy) && dx && dy;
+      const turn = hop && (Math.abs(dx) > Math.abs(dy) ? [u, y] : [x, v]), [sx, sy] = turn || [x, y], n = Math.hypot(u - sx, v - sy), cx = (u - sx) / n, cy = (v - sy) / n;
+      const first = turn || [u, v], m = Math.hypot(first[0] - x, first[1] - y), ex = u - cx * 3.4, ey = v - cy * 3.4;
+      const g = document.createElementNS(SVG, 'g'), l = document.createElementNS(SVG, 'path'), h = document.createElementNS(SVG, 'path');
+      g.setAttribute('class', kind || 'bad');
+      l.setAttribute('d', `M${x + (first[0] - x) / m * 3.2} ${y + (first[1] - y) / m * 3.2}${turn ? `L${turn[0]} ${turn[1]}` : ''}L${ex} ${ey}`); l.setAttribute('class', 'shaft'); l.setAttribute('pathLength', '1');
+      h.setAttribute('d', `M${u - cx * .4} ${v - cy * .4}L${ex - cy * 2.1} ${ey + cx * 2.1}L${ex + cy * 2.1} ${ey - cx * 2.1}Z`); h.setAttribute('class', 'tip');
+      g.append(l, h); return g;
+    }));
   }
   mark(marks) { this.marks = marks || {}; this.paint(); }
   paint() {

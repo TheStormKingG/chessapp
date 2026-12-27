@@ -15,13 +15,18 @@ export function tryPlay(chess, u) {
   try { return play(chess, u); } catch { return null; }
 }
 
+// Every legal capture on one occupied square. Asking only the pieces that attack it is far quicker than listing all moves.
+export function onto(chess, sq) {
+  return chess.attackers(sq, chess.turn()).flatMap(a => chess.moves({ square: a, verbose: true })).filter(x => x.to === sq && x.captured);
+}
+
 // Points won by a capture if both sides then keep taking on that square as well as they can.
 // Uses legal moves, so pinned pieces count as pinned.
 export function swap(chess, m) {
   let gain = m.captured ? VALUE[m.captured] : 0;
   if (m.promotion) gain += VALUE[m.promotion] - 1;
   chess.move(m);
-  const back = chess.moves({ verbose: true }).filter(x => x.to === m.to && x.captured);
+  const back = onto(chess, m.to);
   let best = 0;
   if (back.length) {
     back.sort((a, b) => VALUE[a.piece] - VALUE[b.piece]);
@@ -32,13 +37,18 @@ export function swap(chess, m) {
 }
 
 // Captures that win 2 or more points for the side to move, best first.
+const seen = new Map();      // the same positions are asked about many times over
 export function freeCaptures(fen) {
+  if (seen.has(fen)) return seen.get(fen);
   const c = new Chess(fen);
-  return c.moves({ verbose: true })
+  const l = c.moves({ verbose: true })
     .filter(m => m.captured)
     .map(m => ({ m, gain: swap(c, m) }))
     .filter(x => x.gain >= 2)
     .sort((a, b) => b.gain - a.gain);
+  if (seen.size > 400) seen.clear();
+  seen.set(fen, l);
+  return l;
 }
 
 export function material(chess, color) {
