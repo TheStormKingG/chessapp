@@ -407,7 +407,7 @@ function show(was) {
       tip ? h('p.tip', {}, h('b', {}, `Hint ${st.hints} of ${help.length}. `), tip.text)
         : h('p', {}, again ? 'You have seen this one before. What did you miss last time?' : `This is where the game turned. ${x.last ? `${foe} just played ${x.last.san}.` : ''}`),
       !tip && h('ol.ways', { 'aria-label': 'Before you move' }, h('li', {}, x.last ? `What does ${x.last.san} attack?` : `What is ${foe} attacking?`), h('li', {}, 'Do you have a check or a capture that wins something?'), h('li', {}, `After your move, what is ${foe}'s best reply?`)),
-      h('div.btns', {}, st.hints < help.length && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); }, 'second'), btn('Show me', () => done('shown'), 'link')));
+      h('div.btns', {}, st.hints < help.length && btn(st.hints ? 'Another hint' : 'Give me a hint', () => { st.hints++; reset(); scrollTo({ top: 0, behavior: still() ? 'auto' : 'smooth' }); }, 'second'), btn('Show me', () => done('shown'), 'link')));
   };
   async function moved(m) {
     if (st.phase !== 'ask') return;

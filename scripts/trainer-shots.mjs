@@ -46,10 +46,9 @@ async function draw(name, type, device, scheme) {
 
   await page.goto(origin); await page.waitForTimeout(900); await shot('welcome');
   await put([]); await page.reload(); await page.waitForTimeout(1600); await shot('today'); await shot('today-full', true);
-  console.log(name, 'frames in a second:', await page.evaluate(() => new Promise((ok) => { let n = 0; const end = performance.now() + 1000, f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else ok(n); }; requestAnimationFrame(f); })));
   await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.table').click()); }); await page.waitForTimeout(70);
   console.log(name, 'moving parts:', await hold(130)); await shot('morph-1'); await hold(220); await shot('morph-2'); await play(); await page.waitForTimeout(700);
-  await shot('ask');
+  await page.getByRole('button', { name: 'Give me a hint' }).waitFor(); await page.waitForTimeout(600); await shot('ask');
   await press('Give me a hint'); await page.waitForTimeout(700); await shot('hint');
   await press('Show me'); await page.waitForTimeout(60); await hold(420); await shot('answer-moving'); await play(); await page.waitForTimeout(1500); await shot('answer'); await shot('answer-full', true);
   await press('Show it on the board'); await page.waitForTimeout(900); await shot('answer-before');
@@ -68,13 +67,7 @@ async function draw(name, type, device, scheme) {
   await press('Settings'); await page.waitForTimeout(900); await shot('settings-full', true);
   await browser.close();
 }
-// Frames a second with parts of the look switched off, to see what costs the phone most.
-for (const [name, type, dev] of [['webkit', webkit, { viewport: { width: 428, height: 926 }, deviceScaleFactor: 2 }], ['chromium', chromium, { viewport: { width: 428, height: 926 }, deviceScaleFactor: 2 }]]) {
-  const browser = await type.launch(), context = await browser.newContext({ ...dev, serviceWorkers: 'block', bypassCSP: true }), page = await context.newPage();
-  await page.goto(origin); await page.evaluate((s) => localStorage.setItem('chesstrainer.v1', JSON.stringify(s)), seed); await page.reload(); await page.waitForTimeout(2500);
-  const count = () => page.evaluate(() => new Promise((ok) => { let n = 0; const end = performance.now() + 2000, f = () => { n++; if (performance.now() < end) requestAnimationFrame(f); else ok(n / 2); }; requestAnimationFrame(f); }));
-  const off = { all: '', ring: '.ring::before{animation:none!important}', filters: '.pc{filter:none!important}', shadows: '*{box-shadow:none!important}', felt: 'body::before{display:none!important}', gloss: '.mini::before{display:none!important}', nogradient: '.ring::before{background:gold!important}' , 'ring+filters': '.ring::before{animation:none!important}.pc{filter:none!important}', 'filters+shadows': '.pc{filter:none!important}*{box-shadow:none!important}', 'filters+felt': '.pc{filter:none!important}body::before{display:none!important}', everything: '.ring::before{animation:none!important}.pc{filter:none!important}*{box-shadow:none!important}body::before,.mini::before{display:none!important}' };
-  for (const [k, css] of Object.entries(off)) { const t = await page.addStyleTag({ content: css || 'x{}' }); await page.waitForTimeout(300); console.log('PERF', name, k, await count()); await t.evaluate((e) => e.remove()); }
-  await browser.close();
-}
+const only = process.env.ONLY;
+if (!only || only === 'phone') await draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark');
+if (!only || only === 'desk') await draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light');
 server.close();

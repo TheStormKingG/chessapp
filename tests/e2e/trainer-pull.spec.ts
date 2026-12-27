@@ -60,6 +60,9 @@ const same = (page: Page) => page.evaluate(() => (window as unknown as Marked).s
 // Pulls down once and waits for the page to be a new one, running the version that was just published.
 async function pullInto(page: Page, on: string, next: number) {
   version = next;
+  // Pressing a low button may have scrolled the page, and a pull only counts from the top.
+  await page.evaluate(() => { scrollTo(0, 0); });
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   await mark(page);
   await drag(page, on, 200);
   await expect.poll(() => same(page), { timeout: 40_000 }).toBe(false);
