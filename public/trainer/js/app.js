@@ -106,9 +106,9 @@ function stopEngine() { const e = live.engine; live.engine = null; if (e) { e.wo
 // Phones sometimes stop background work without a word, so every wait has a limit and one retry.
 async function withEngine(job, limit) {
   for (let go = 0; ; go++) {
-    let timer;
-    try { return await Promise.race([job(engine()), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), limit); })]); }
-    catch (e) { stopEngine(); if (go) throw e; } finally { clearTimeout(timer); }
+    let timer; const mine = engine();       // two jobs can share an engine, and only the first to fail restarts it
+    try { return await Promise.race([job(mine), new Promise((_, no) => { timer = setTimeout(() => no(new Error('slow')), limit); })]); }
+    catch (e) { if (live.engine === mine) stopEngine(); if (go) throw e; } finally { clearTimeout(timer); }
   }
 }
 
@@ -140,7 +140,7 @@ export async function sync() {
   } catch (e) { live.error = e instanceof NetError ? e.kind : 'other'; pending.games = []; pending.start = 0; }
   paint();
   try { await work(); } catch { live.error = live.error || 'engine'; }
-  live.busy = false; live.game = null; paint();
+  live.busy = false; live.game = null; paint(); deepen();
   cloud.sync();
 }
 const pending = { start: 0, games: [] };
@@ -148,7 +148,7 @@ const pending = { start: 0, games: [] };
 async function work() {
   for (;;) {
     const todo = Object.values(D().todo).sort((a, b) => b.end - a.end); live.left = todo.length;
-    if (!todo.length) return deepen();
+    if (!todo.length) return;
     const g = todo[0]; live.game = g; live.part = 0; paintStatus();
     const x = await withEngine(e => analyse(e, g, p => { live.part = p; paintStatus(); }), 240000);
     if (x.fen) try { x.more = await withEngine(e => lookMore(e, x), 60000); } catch { /* it is tried again later */ }
@@ -157,9 +157,8 @@ async function work() {
 }
 // Losses checked before the explanations grew get their extra look now, quietly, the ones waiting first.
 async function deepen() {
-  live.game = null; paintStatus();
   const w = waiting(), l = [...w.fresh, ...w.back, ...w.later].map(q => q.x).filter(x => x.fen && !x.more).slice(0, 40);
-  for (const x of l) { if (Object.keys(D().todo).length) return work(); x.more = await withEngine(e => lookMore(e, x), 60000); store.save(); }
+  try { for (const x of l) { if (live.busy) return; const m = await withEngine(e => lookMore(e, x), 60000); if (D().drills[x.id] !== x) return; x.more = m; store.save(); } } catch { /* it is tried again the next time games are checked */ }
 }
 export async function more(n = 10) {
   // Reach back for older losses.
@@ -175,7 +174,7 @@ export async function more(n = 10) {
     if (found.length) { D().start = found[found.length - 1].end; found.forEach(g => store.addGame(g)); store.save(); }
     await work();
   } catch (e) { live.error = e instanceof NetError ? e.kind : 'engine'; }
-  live.busy = false; live.game = null; paint();
+  live.busy = false; live.game = null; paint(); deepen();
   cloud.sync();
 }
 
