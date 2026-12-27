@@ -338,7 +338,7 @@ function drillsPage() {
 }
 let bankFailed = false;
 async function loadBank() {
-  try { const res = await fetch('bank-1.json'); if (!res.ok) throw new Error('bank'); bank = new Bank(await res.json()); if (held) { const p = held; held = null; back_(p); } } catch { bankFailed = true; }
+  try { const res = await fetch('bank-2.json'); if (!res.ok) throw new Error('bank'); bank = new Bank(await res.json()); if (held) { const p = held; held = null; back_(p); } } catch { bankFailed = true; }
   if (!drill) paint();
 }
 

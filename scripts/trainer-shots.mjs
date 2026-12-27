@@ -73,7 +73,7 @@ async function draw(name, type, device, scheme, part) {
   }
   if (part !== 'main') {
   // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
-  const clean = newest.map((d) => [d.id, Date.now() - 3600000, 2]), bank = JSON.parse(readFileSync(join(ROOT, 'bank-1.json'), 'utf8')).drills;
+  const clean = newest.map((d) => [d.id, Date.now() - 3600000, 2]), bank = JSON.parse(readFileSync(join(ROOT, 'bank-2.json'), 'utf8')).drills;
   const settle = async (ms = 1100) => { await page.waitForTimeout(ms); };
   await put(clean); await page.reload(); await settle(1800); await shot('drills-today-full', true);
   await press('Drills'); await settle(); await shot('drills-first'); await shot('drills-first-full', true);
