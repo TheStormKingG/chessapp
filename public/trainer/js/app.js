@@ -6,10 +6,12 @@ import { KINDS } from './facts.js';
 import { Engine } from './engine.js';
 import { Board, miniBoard } from './board.js';
 import { Chess, tryPlay, say, side } from './rules.js';
+import { watchPull } from './pull.js';
 
 const store = new Store(), D = () => store.d;
 const root = document.getElementById('app');
-let tab = 'today', drill = null, filter = null;
+let tab = 'today', drill = null, filter = null, newer = false, pulling = false;
+const PLACE = 'chesstrainer.place', NO_SIGNAL = 'No connection. Your saved mistakes still work.';
 const live = { busy: false, error: null, game: null, part: 0, left: 0, engine: null };
 
 // ---------- signed-in copy ----------
@@ -25,7 +27,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e
 addEventListener('appinstalled', () => { installer = null; toast('Saved. Open Chess Trainer from its own icon.'); if (!drill) paint(); });
 async function install() { const e = installer; if (!e) return; installer = null; e.prompt(); await e.userChoice.catch(() => {}); if (!drill) paint(); }
 function appBox() {
-  if (asApp()) return h('p', {}, 'You are using the app now. It keeps itself up to date.');
+  if (asApp()) return h('p', {}, 'You are using the app now. To get the newest version, pull down from the top of any screen.');
   const mine = /iPhone|iPad/.test(navigator.userAgent || '') ? 'phone' : 'mac';
   const phone = h('li', {}, h('b', {}, 'iPhone: '), 'open this page in Safari, tap Share, then Add to Home Screen.');
   const mac = h('li', {}, h('b', {}, 'Mac: '), installer ? 'press the button above.' : 'in Safari, open the File menu and choose Add to Dock. In Chrome, press the install icon at the right end of the address bar.');
@@ -331,8 +333,9 @@ export function open(list, mode) {
 }
 function close() { drill = null; paint(); scrollTo(0, 0); fresh(); }
 
-function show() {
-  const { x, s } = drill.list[drill.i]; const st = { misses: 0, hints: 0, phase: 'ask' };
+// `was` is the place he had reached before the app reloaded.
+function show(was) {
+  const { x, s } = drill.list[drill.i]; const st = drill.st = { misses: was?.misses || 0, hints: was?.hints || 0, phase: 'ask', done: null };
   const again = s.reviewed, who = side(x.color), flip = x.color === 'b';
   const board = new Board({ flip, onMove: m => moved(m) });
   const ask = h('h1.ask', { tabindex: '-1' }), panel = h('div.panel', { 'aria-live': 'polite' }), view = h('div.view', { hidden: true });
@@ -366,7 +369,7 @@ function show() {
     try { r = await withEngine(e => judge(e, x, u), 30000); } catch { r = { verdict: 'unknown' }; }
     clearTimeout(slow);
     if (!drill || drill.list[drill.i].x !== x || !board.el.isConnected) return;
-    if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m);
+    if (r.verdict === 'best' || r.verdict === 'good') return done(r.verdict, m.san);
     st.phase = 'wrong'; const try2 = btn('Try again', reset, 'main');
     if (r.verdict === 'unknown') { ask.textContent = "I couldn't check that move"; fill(panel, h('p', {}, 'The chess engine did not answer. Try it once more, or press Show me.'), h('div.btns', {}, try2, btn('Show me', () => done('shown'), 'link'))); return; }
     if (r.verdict === 'close') { ask.textContent = 'Close, but there is better'; board.mark({ hint: [m.to] }); fill(panel, h('p', {}, `${m.san} is better than what you played in the game, but it gives something away. Keep looking.`), h('div.btns', {}, try2)); return; }
@@ -375,12 +378,12 @@ function show() {
     fill(panel, h('p', {}, r.why.text), h('div.btns', {}, try2, btn('Show me', () => done('shown'), st.misses > 1 ? 'second' : 'link')));
     if (r.why.line.length) setTimeout(() => { if (st.phase !== 'wrong' || !board.el.isConnected) return; const c = new Chess(m.after), a = tryPlay(c, r.why.line[0]); if (a) { board.set(c.fen(), { move: a }); board.mark({ bad: [a.to] }); } }, 700);
   }
-  function done(how, m) {
+  function done(how, san, before = false) {
     const shown = how === 'shown', clean = !shown && !st.misses && !st.hints;
-    st.phase = 'done'; board.locked = true;
-    store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
+    st.phase = 'done'; st.done = { how, san }; board.locked = true;
+    if (!before) store.record(x.id, shown ? SHOWN : clean ? CLEAN : HELPED);
     const after = store.state(x.id), bm = pick(x.best.u), pm = pick(x.played.u);
-    ask.textContent = shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${m.san} works`;
+    ask.textContent = shown ? `The better move is ${bm.san}` : how === 'best' ? `Yes, ${bm.san}` : `Yes, ${san} works`;
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = 'better', at = 1;
     const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }), now = h('span.now', { role: 'status' });
     const look = m => btn(m === 'better' ? 'Better move' : 'Your game', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
@@ -407,7 +410,7 @@ function show() {
       nextBtn(), h('p', {}, link(x)));
     ask.focus({ preventScroll: true }); scrollTo(0, 0);
   }
-  reset();
+  if (was?.done) done(was.done.how, was.done.san, true); else reset();
 }
 function link(x) { return h('a', { href: /^https:\/\/www\.chess\.com\//.test(x.url) ? x.url : 'https://www.chess.com/', target: '_blank', rel: 'noopener noreferrer' }, 'See the whole game on Chess.com'); }
 function odds(a, b) { const t = h('span.track', { 'aria-hidden': 'true' }), x = h('span.was'), y = h('span.isnow'); x.style.width = a + '%'; y.style.width = b + '%'; t.append(x, y); return t; }
@@ -417,15 +420,50 @@ addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
 addEventListener('online', () => cloudSync());
 export const ui = { get drill() { return drill; }, store, live, cloud, setTab: t => { tab = t; paint(); } };
-paint(); sync();
+const note = comeBack(); if (!drill) paint(); sync(); if (note) toast(note);
 (async () => {
   const back = await cloud.finish();
   if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
   await cloud.look(); if (cloud.on) { if (!drill) paint(); await cloudSync(); }
 })();
+// Pulling down asks the site for a new version, waits until it is saved here, then reloads into it.
+async function newest() {
+  if (navigator.onLine === false) return NO_SIGNAL;
+  const late = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('late')), ms))]);
+  pulling = true;
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) {
+      const found = new Promise(ok => reg.addEventListener('updatefound', ok, { once: true }));
+      try { await late(reg.update(), 12000); } catch { return NO_SIGNAL; }
+      if (!reg.installing && !reg.waiting) await Promise.race([found, new Promise(ok => setTimeout(ok, 400))]);
+      const w = reg.installing || reg.waiting;
+      if (w) {
+        const ready = () => new Promise((ok, no) => { const look = () => { if (w.state === 'activated') ok(); else if (w.state === 'redundant') no(new Error('failed')); }; w.addEventListener('statechange', look); look(); });
+        try { await late(ready(), 45000); newer = true; } catch { return 'The new version did not finish loading. Pull down to try again.'; }
+      }
+    }
+    keepPlace(); location.reload();
+  } finally { pulling = false; }
+}
+function keepPlace() {
+  const d = drill && { ids: drill.list.map(l => l.x.id), i: drill.i, mode: drill.mode, again: drill.list[drill.i].s.reviewed, was: { misses: drill.st.misses, hints: drill.st.hints, done: drill.st.done } };
+  try { sessionStorage.setItem(PLACE, JSON.stringify({ t: Date.now(), newer, tab, filter, d })); } catch { /* it opens on Today instead */ }
+}
+function comeBack() {
+  let p; try { p = JSON.parse(sessionStorage.getItem(PLACE)); sessionStorage.removeItem(PLACE); } catch { return ''; }
+  if (!p || Date.now() - p.t > 120000) return '';
+  if (D().user) {
+    if (['today', 'mistakes', 'settings'].includes(p.tab)) tab = p.tab;
+    if (KINDS[p.filter]) filter = p.filter;
+    const list = (p.d?.ids || []).map(id => D().drills[id]).filter(Boolean).map(x => ({ x, s: store.state(x.id) }));
+    if (list.length && list.length === p.d.ids.length && list[p.d.i]) { list[p.d.i].s.reviewed = p.d.again; drill = { list, i: p.d.i, mode: p.d.mode, total: list.length }; show(p.d.was); }
+  }
+  return p.newer ? 'You have the newest version.' : 'This is already the newest version.';
+}
+watchPull(newest);
 // A new version loads by itself, but never in the middle of a drill.
-let newer = false;
-function fresh() { if (newer && !drill && tab === 'today' && D().user && !live.busy) location.reload(); }
+function fresh() { if (newer && !pulling && !drill && tab === 'today' && D().user && !live.busy) location.reload(); }
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   const sw = navigator.serviceWorker, had = !!sw.controller;
   sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { r.update().catch(() => {}); fresh(); } })).catch(() => {});
