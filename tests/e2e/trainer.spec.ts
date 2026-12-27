@@ -28,8 +28,13 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     expect(board!.width).toBeGreaterThan(size.width < 800 ? 380 : 500);
     expect(Math.abs(board!.width - board!.height)).toBeLessThan(2);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // Three hints, the last one with the move drawn on the board.
+    await page.getByRole('button', { name: 'Give me a hint' }).click();
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Another hint' }).click();
+    await expect(page.getByText('Hint 3 of 3.')).toBeVisible();
+    await expect(page.locator('.air .good')).toHaveCount(1);
     await page.getByRole('button', { name: 'Show me' }).click();
-    await expect(page.getByRole('heading', { name: 'Why Nd2 works' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Why \S+ works$/ })).toBeVisible();
     // The bar, the switch and the step buttons sit right under the board, all in sight at once, and stay put.
     const spot = async (sel: string) => (await page.locator(sel).boundingBox())!;
     const inOrder = async () => {
@@ -46,7 +51,12 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     for (const line of ['Better move', 'Your game']) {
       await page.getByRole('button', { name: line }).click();
       const go = page.getByRole('button', { name: 'Next', exact: true });
-      while (await go.isEnabled()) { await go.click(); expect(await inOrder()).toEqual(first); }
+      while (await go.isEnabled()) {
+        const was = await page.locator('.cap').textContent();
+        await go.click();
+        expect(await page.locator('.cap').textContent()).not.toBe(was);
+        expect(await inOrder()).toEqual(first);
+      }
       while (await page.getByRole('button', { name: 'Back', exact: true }).isEnabled()) await page.getByRole('button', { name: 'Back', exact: true }).click();
       expect(await inOrder()).toEqual(first);
     }

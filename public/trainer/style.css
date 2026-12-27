@@ -48,7 +48,8 @@ a { color: var(--ivory); text-decoration-color: rgba(241, 237, 220, .4); text-un
 /* The losses waiting underneath. */
 .under1 { --pile: 0 11px 0 -4px #17271e, 0 11px 0 -3px #7d6233; } .under2 { --pile: 0 11px 0 -4px #17271e, 0 11px 0 -3px #7d6233, 0 21px 0 -9px #111d16, 0 21px 0 -8px #57462a; }
 .table .mini { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 3px; box-shadow: 0 0 0 1px rgba(3, 10, 7, .7), 0 2px 10px rgba(3, 10, 7, .6); }
-.table .mini::after, .board::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(152deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 38%, rgba(10, 24, 12, .1)); pointer-events: none; }
+/* Light from the top left, on the squares and not on the pieces. */
+.table .mini::before, .board::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(152deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, 0) 38%, rgba(10, 24, 12, .1)); pointer-events: none; }
 .table .pc { filter: drop-shadow(0 1.5px 1.2px rgba(22, 34, 14, .45)); }
 .mini { position: relative; flex: none; width: 76px; height: 76px; border-radius: 3px; overflow: hidden; background: url('set/board.svg') 0 0 / 100% 100%; box-shadow: 0 0 0 1.5px rgba(220, 188, 116, .5), 0 6px 12px -4px rgba(3, 10, 7, .8); }
 .mini .pc, .mini .was { width: 12.5%; height: 12.5%; } .mini .was { position: absolute; } .was.lt { background: #f5f07a; } .was.dk { background: #b9ca43; }
@@ -123,7 +124,7 @@ progress::-webkit-progress-bar { background: var(--rule); } progress::-webkit-pr
 .sq.go::after { content: ''; position: absolute; left: 34%; top: 34%; width: 32%; height: 32%; border-radius: 50%; background: rgba(20, 30, 10, .28); }
 .sq.hit::after { content: ''; position: absolute; inset: 4%; border-radius: 50%; border: 5px solid rgba(20, 30, 10, .3); }
 .rk, .fl { position: absolute; font-size: 11px; font-weight: 680; line-height: 1; } .rk { left: 3px; top: 3px; } .fl { right: 3px; bottom: 3px; }
-.layer { position: absolute; inset: 0; pointer-events: none; }
+.layer { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 .layer .pc { width: 12.5%; height: 12.5%; filter: drop-shadow(0 1.5px 1.2px rgba(20, 30, 10, .32)); }
 .air { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .air .shaft { fill: none; stroke-width: 1.55; stroke-linejoin: round; } .air .bad { opacity: .86; stroke: #d8452b; fill: #d8452b; } .air .good { opacity: .88; stroke: #2f7d1f; fill: #2f7d1f; } .air .tip { stroke: none; }

@@ -282,9 +282,10 @@ export function captions(x, first, line, at = null) {
     else {
       if (m.san.includes('+')) t += ' Check.';
       const d = does(fen, u, me).find(q => (m.captured ? ['mates', 'threat'] : ['mates', 'threat', 'escapes', 'blocks', 'guards', 'runs', 'castles', 'develops']).includes(q.key));
-      if (d) { t += ' ' + d.text; arrows = d.arrows.map(a => [...a, mine ? 'good' : 'bad']); }
+      if (d && out.length) { t += ' ' + d.text; arrows = d.arrows.map(a => [...a, mine ? 'good' : 'bad']); }
     }
-    if (add && !c.isCheckmate()) t += ` Count so far: ${sum === 0 ? 'even' : `${pts(Math.abs(sum))} ${sum > 0 ? 'up' : 'down'}`}.`;
+    if (!out.length && line.length) t += ` Press Next to see ${line.length === 1 ? 'the answer' : 'what follows'}.`;
+    else if (add && !c.isCheckmate()) t += ` Count so far: ${sum === 0 ? 'even' : `${pts(Math.abs(sum))} ${sum > 0 ? 'up' : 'down'}`}.`;
     out.push({ text: t, arrows });
   }
   return out;

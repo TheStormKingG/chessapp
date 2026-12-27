@@ -52,17 +52,15 @@ export class Board {
       if (hit && hit !== i) { this.layer.prepend(hit); hit.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease', fill: 'forwards' }).onfinish = () => hit.remove(); }
     }
   }
-  // Arrows over the pieces: [from, to, 'good' or 'bad']. A knight's arrow turns the corner the way the knight goes.
+  // Arrows over the pieces: [from, to, 'good' or 'bad'].
   arrows(list = []) {
     this.air.replaceChildren(...list.map(([a, b, kind]) => {
       const at = q => { const f = FILES.indexOf(q[0]), r = +q[1] - 1; return [(this.flip ? 7 - f : f) * 10 + 5, (this.flip ? r : 7 - r) * 10 + 5]; };
-      const [x, y] = at(a), [u, v] = at(b), dx = u - x, dy = v - y, hop = Math.abs(dx) !== Math.abs(dy) && dx && dy;
-      const turn = hop && (Math.abs(dx) > Math.abs(dy) ? [u, y] : [x, v]), [sx, sy] = turn || [x, y], n = Math.hypot(u - sx, v - sy), cx = (u - sx) / n, cy = (v - sy) / n;
-      const first = turn || [u, v], m = Math.hypot(first[0] - x, first[1] - y), ex = u - cx * 3.4, ey = v - cy * 3.4;
+      const [x, y] = at(a), [u, v] = at(b), n = Math.hypot(u - x, v - y), cx = (u - x) / n, cy = (v - y) / n, ex = u - cx * 5.4, ey = v - cy * 5.4;
       const g = document.createElementNS(SVG, 'g'), l = document.createElementNS(SVG, 'path'), h = document.createElementNS(SVG, 'path');
       g.setAttribute('class', kind || 'bad');
-      l.setAttribute('d', `M${x + (first[0] - x) / m * 3.2} ${y + (first[1] - y) / m * 3.2}${turn ? `L${turn[0]} ${turn[1]}` : ''}L${ex} ${ey}`); l.setAttribute('class', 'shaft'); l.setAttribute('pathLength', '1');
-      h.setAttribute('d', `M${u - cx * .4} ${v - cy * .4}L${ex - cy * 2.1} ${ey + cx * 2.1}L${ex + cy * 2.1} ${ey - cx * 2.1}Z`); h.setAttribute('class', 'tip');
+      l.setAttribute('d', `M${x + cx * 3.4} ${y + cy * 3.4}L${ex} ${ey}`); l.setAttribute('class', 'shaft'); l.setAttribute('pathLength', '1');
+      h.setAttribute('d', `M${u - cx * 2.3} ${v - cy * 2.3}L${ex - cy * 2.1} ${ey + cx * 2.1}L${ex + cy * 2.1} ${ey - cx * 2.1}Z`); h.setAttribute('class', 'tip');
       g.append(l, h); return g;
     }));
   }
