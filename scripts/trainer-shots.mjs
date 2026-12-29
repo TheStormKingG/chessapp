@@ -1,7 +1,8 @@
 // Draws the trainer's screens in WebKit at iPhone size and in Chromium at computer size, for a look before publishing.
 // Pictures go to test-results/shots. With PRINT=1 they are also written to the log, as text.
 import { chromium, devices, webkit } from '@playwright/test';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
 
@@ -136,8 +137,38 @@ async function draw(name, type, device, scheme, part) {
   }
   await browser.close();
 }
+// A short film of the movement, at phone size: opening a loss, moving a piece by hand, stepping through the answer, and going back.
+async function film() {
+  const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width: 428, height: 926 }, deviceScaleFactor: 2, hasTouch: false, colorScheme: 'dark', serviceWorkers: 'block' }), page = await context.newPage();
+  page.on('pageerror', (e) => console.log('PAGE ERROR film', e.message));
+  const x = newest[0], wait = (ms) => page.waitForTimeout(ms);
+  await page.goto(origin); await page.evaluate((s) => localStorage.setItem('chesstrainer.v1', JSON.stringify(s)), seed); await page.reload(); await wait(1800);
+  // A soft dot stands for the finger.
+  const dot = () => page.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:99;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.34);box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none;opacity:0;transition:opacity .15s'; document.documentElement.append(d); let off; const at = (e) => { d.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; }; addEventListener('pointermove', at, true); addEventListener('pointerdown', (e) => { at(e); clearTimeout(off); d.style.opacity = 1; }, true); addEventListener('pointerup', () => { off = setTimeout(() => { d.style.opacity = 0; }, 160); }, true); });
+  await dot();
+  const cdp = await context.newCDPSession(page), frames = [];
+  cdp.on('Page.screencastFrame', (f) => { frames.push([f.metadata.timestamp, f.data]); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); });
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 856, maxHeight: 1852, everyNthFrame: 1 });
+  const middle = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const tap = async (l) => { const [a, b] = await middle(l); await page.mouse.move(a, b); await page.mouse.down(); await wait(70); await page.mouse.up(); };
+  const sq = (n) => page.locator(`.board [data-sq=${n}]`), key = (n) => page.getByRole('button', { name: n, exact: true });
+  await wait(700); await tap(page.locator('.table')); await wait(1300);
+  const u = x.best.u, [a, b] = await middle(sq(u.slice(0, 2))), [c, d] = await middle(sq(u.slice(2, 4)));
+  await page.mouse.move(a, b); await page.mouse.down(); await wait(180); for (let i = 1; i <= 26; i++) { const t = i / 26, k = t * t * (3 - 2 * t); await page.mouse.move(a + (c - a) * k + 9 * k, b + (d - b) * k - 12 * Math.sin(Math.PI * t) + 7 * k); await wait(15); } await page.mouse.up();
+  await key('Back').waitFor({ timeout: 40000 }); await wait(1700);
+  await tap(key('Next')); await wait(900); if (await key('Next').isEnabled()) { await tap(key('Next')); await wait(900); } await tap(key('Back')); await wait(700); await tap(key('Your game')); await wait(1300); if (await key('Next').isEnabled()) { await tap(key('Next')); await wait(1100); }
+  await tap(page.locator('.quit')); await wait(1200); await tap(page.locator('[data-k=drills]')); await wait(1100); await tap(page.locator('[data-k=lessons]')); await wait(1300);
+  await cdp.send('Page.stopScreencast'); await browser.close();
+  // Frames come only when something changed, so each one is held until the next.
+  const out = join(DIR, 'film'); mkdirSync(out, { recursive: true }); let list = '';
+  frames.forEach(([t, data], i) => { writeFileSync(join(out, `${i}.jpg`), Buffer.from(data, 'base64')); list += `file '${i}.jpg'\nduration ${(i + 1 < frames.length ? frames[i + 1][0] - t : 0.5).toFixed(4)}\n`; });
+  writeFileSync(join(out, 'list.txt'), list + `file '${frames.length - 1}.jpg'\n`); console.log('film frames', frames.length, (frames.at(-1)[0] - frames[0][0]).toFixed(1), 'seconds');
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-i', join(out, 'list.txt'), '-vf', 'fps=60,scale=856:-2,format=yuv420p', '-c:v', 'libx264', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', join(DIR, 'film.mp4')]);
+  if (process.env.PRINT) { const t = readFileSync(join(DIR, 'film.mp4')).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT film.mp4 ${t.slice(i, i + 4000)}`); }
+}
 const only = process.env.ONLY, jobs = [];
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
 if (!only || only === 'desk') for (const part of ['main', 'drills']) jobs.push(draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', part));
 await Promise.all(jobs);
+if (!only || only === 'film') await film();
 server.close();

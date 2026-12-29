@@ -254,11 +254,11 @@ function shell() {
     page);
 }
 
-// A roll-up club board lying on the table, with one more underneath for each loss still waiting (three at most).
-function table(l, under, onclick, label) {
-  const x = l?.x, b = miniBoard(x ? x.fen || x.finalFen || START : START, x?.color === 'b', x?.fen && x.last ? [x.last.from, x.last.to] : []);
+// The board he starts from, in its frame. With nothing to show yet it holds the place, empty.
+function table(l, onclick, label) {
+  const x = l?.x, b = l === false ? h('span.mini', { 'aria-hidden': 'true' }) : miniBoard(x ? x.fen || x.finalFen || START : START, x?.color === 'b', x?.fen && x.last ? [x.last.from, x.last.to] : []);
   if (l) b.dataset.id = x.id;
-  const ring = h('i.ring', { 'aria-hidden': 'true' }), cls = 'table.under' + Math.min(2, Math.max(0, under - 1));
+  const ring = h('i.ring', { 'aria-hidden': 'true' }), cls = l === false ? 'table.waiting' : 'table';
   return onclick ? h('button.' + cls, { type: 'button', 'aria-label': label, onclick: () => onclick(b) }, ring, b) : h('div.' + cls, {}, ring, b);
 }
 
@@ -273,7 +273,7 @@ function welcome(msg) {
     catch (x) { note.textContent = x.kind === 'name' ? 'Chess.com has no player with that name. Check the spelling.' : ERR[x.kind] || ERR.other; b.disabled = false; b.textContent = 'Load my games'; }
   };
   const b = h('button.' + (cloud.ready && !cloud.on ? 'second' : 'main'), { type: 'submit' }, 'Load my games');
-  const el = h('main.welcome', {}, table(null, 1),
+  const el = h('main.welcome', {}, table(null),
     h('h1', {}, 'Your losses are the lesson.'),
     h('p.lead', {}, 'Each game you lose becomes one position. You find the better move, and the same mistake comes back days later until you stop making it.'),
     cloud.on ? h('p.signed', {}, `Signed in as ${cloud.email}. `, btn('Sign out', () => cloud.signOut(), 'link')) : cloud.ready && h('div.google', {}, googleBtn('main'), h('p.small', {}, 'Your results are then the same on your phone and computer.'), h('p.or', {}, 'or start without signing in')),
@@ -306,6 +306,7 @@ function today() {
   else if (live.busy && !w.all.length) { title = 'Getting your games'; text = 'Your first loss will be ready in under a minute. Keep this open.'; }
   else if (!w.all.length) { title = 'No losses to review yet'; text = 'When you lose a rapid game on Chess.com, it shows up here.'; }
   else if (played.length >= plan) { title = 'Nothing is waiting'; text = `You have played ${plural(played.length, 'game')} today, and your plan is ${plan}. A good place to stop.`; }
+  else if (!bank && !bankFailed) { title = 'Your losses are done'; text = 'Getting your drills…'; }
   else if (nextDrill() && left_() > 0) { fit = true; title = todays(D().tries).length ? 'Your drills are not finished' : 'Your losses are done. Now your drills'; text = `${plural(left_(), 'drill')} on fresh positions, picked for what costs you games.`; action = btn(todays(D().tries).length ? 'Go on with your drills' : 'Start your drills', () => practise(root.querySelector('.table .mini')), 'main'); }
   else { title = "Nothing is waiting. You're clear to play"; text = w.later.length ? `Your next mistake comes back ${due(w.later[0].s.due)}.` : ''; action = h('a.main', { href: 'https://www.chess.com/play/online', target: '_blank', rel: 'noopener noreferrer' }, 'Play on Chess.com'); }
 
@@ -313,7 +314,7 @@ function today() {
   const top = w.fresh[0] || w.back[0], which = n ? 'fresh' : 'back';
   return h('main.today', {},
     h('section.hero', {},
-      fit ? table({ x: bank.get(nextDrill().pick.id) }, left_(), practise, 'Start the next drill') : table(top, n || m || 1, top && (b => start(which, b)), top && `Look at your loss to ${top.x.opp}`),
+      fit ? table({ x: bank.get(nextDrill().pick.id) }, practise, 'Start the next drill') : table(top, top && (b => start(which, b)), top && `Look at your loss to ${top.x.opp}`),
       h('div.say', {}, top && h('p.whose', {}, `Against ${top.x.opp}, ${when(top.x.end)}`), h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox())),
     h('div.side', {},
       card,
@@ -355,11 +356,11 @@ function drillsCard() {
   return h('section.dcard', {}, h('h2', {}, "Today's drills"), marks(done, size), h('p', {}, over ? `Done for today. ${right_(done)} of ${done.length} right first time.` : done.length ? `${plural(size - done.length, 'drill')} to go.` : mix()), btn(over ? 'See how you are doing' : done.length ? 'Go on with your drills' : 'Start your drills', () => { if (over) go('drills'); else practise(); }, 'second'));
 }
 function drillsPage() {
-  if (!bank) return h('main.drills', {}, h('section.hero', {}, h('h1', {}, 'Your drills'), h('p.lead', {}, bankFailed ? 'I could not load the drills. Check your connection.' : 'Getting your drills…'), bankFailed && btn('Try again', () => { bankFailed = false; paint(); loadBank(); }, 'second')));
+  if (!bank) return h('main.drills', {}, h('section.hero', {}, !bankFailed && table(false), h('div.say', {}, h('h1', {}, 'Your drills'), h('p.lead', {}, bankFailed ? 'I could not load the drills. Check your connection.' : 'Getting your drills…'), bankFailed && btn('Try again', () => { bankFailed = false; paint(); loadBank(); }, 'second'))));
   const c = nextDrill(), done = todays(D().tries), f = focusNow(), size = sizeOf(f), over = done.length >= size, x = c && bank.get(c.pick.id), S = standingOf(D().tries, history_()), groups = report(S, D().tries), judged = groups.some(g => g.key !== 'early');
   return h('main.drills', {},
     h('section.hero', {},
-      x && table({ x }, over ? 1 : size - done.length, practise, over ? 'Do one more drill' : 'Start the next drill'),
+      x && table({ x }, practise, over ? 'Do one more drill' : 'Start the next drill'),
       h('div.say', {}, h('h1', {}, over ? 'Done for today' : done.length ? `${plural(size - done.length, 'drill')} to go` : `${size} drills picked for you`),
         marks(done, size), h('p.lead', {}, over ? `${right_(done)} of ${done.length} right first time. They change again tomorrow, from how today went.` : done.length ? 'The next one depends on how you did on the last few.' : mix()),
         btn(over ? 'Do one more' : done.length ? 'Go on' : 'Start', () => practise(root.querySelector('.table .mini')), over ? 'second' : 'main'))),
@@ -434,7 +435,7 @@ function settings() {
     h('section', { id: 'asapp' }, h('h2', {}, 'Save it as an app'), appBox()),
     h('section', {}, h('h2', {}, 'Account'), h('p', {}, `Chess.com username: ${D().user}`), btn('Erase everything on this device', () => confirmErase(), 'link danger')),
     h('section.credits', {}, h('h2', {}, 'Credits'),
-      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, with shading added here, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Drill positions: the Lichess puzzle set, free for anyone to use (CC0). Letters: Mona Sans by GitHub. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
+      h('p.small', {}, 'Chess engine: Stockfish 19, free software under the GPL version 3. ', h('a', { href: 'https://github.com/nmrugg/stockfish.js/tree/v19.0.2', target: '_blank', rel: 'noopener noreferrer' }, 'Source code'), ' and ', h('a', { href: 'engine/Copying.txt', target: '_blank' }, 'licence'), '. Pieces by Colin M. L. Burnett, with shading and finer lines added here, CC BY-SA 3.0. Chess rules: chess.js by Jeff Hlywa. Drill positions: the Lichess puzzle set, free for anyone to use (CC0). Letters: Mona Sans by GitHub, and Newsreader by Production Type. Games come from Chess.com\'s public records. This app is not made by Chess.com.'))));
 }
 function signedIn() {
   const e = cloud.error;

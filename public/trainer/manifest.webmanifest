@@ -1,2 +1,2 @@
-{ "id": "/chessapp/trainer/", "name": "Chess Trainer", "short_name": "Chess Trainer", "description": "Turns your lost games into drills.", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#0f1f18", "theme_color": "#0f1f18",
+{ "id": "/chessapp/trainer/", "name": "Chess Trainer", "short_name": "Chess Trainer", "description": "Turns your lost games into drills.", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#0e1d16", "theme_color": "#0e1d16",
   "icons": [ { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }, { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }, { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" } ] }

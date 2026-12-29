@@ -1,10 +1,11 @@
 // The board. Tap a piece then a square, or drag. Every square is a real button, so a keyboard works too.
 import { Chess, NAME, side } from './rules.js';
-const FILES = 'abcdefgh', SVG = 'http://www.w3.org/2000/svg';
+const FILES = 'abcdefgh', SVG = 'http://www.w3.org/2000/svg', GLIDE = 'cubic-bezier(.22, .7, .2, 1)';
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function pieceImg(p) {
   const i = document.createElement('img');
-  i.src = `set/${p.color}${p.type}.svg`; i.alt = ''; i.draggable = false; i.className = 'pc';
+  i.src = `pieces/${p.color}${p.type}.svg`; i.alt = ''; i.draggable = false; i.className = 'pc';
   return i;
 }
 export function place(el, sq, flip) {
@@ -39,28 +40,55 @@ export class Board {
   }
   set(fen, { move = null, last = null } = {}) {
     this.fen = fen; this.chess = new Chess(fen); this.sel = null; this.arrows();
-    const hit = move && move.captured && this.at?.[move.to]; this.layer.textContent = ''; this.at = {};
-    for (const row of this.chess.board()) for (const p of row) if (p) { const i = pieceImg(p); place(i, p.square, this.flip); this.at[p.square] = i; this.layer.append(i); }
+    this._arrange(move);
     for (const [n, b] of Object.entries(this.sq)) { const p = this.chess.get(n); b.setAttribute('aria-label', p ? `${n}, ${side(p.color).toLowerCase()} ${NAME[p.type]}` : n); }
     this.last = move ? [move.from, move.to] : last ? [last.from, last.to] : [];
     this.paint();
-    const i = move && this.at[move.to];
-    if (i && i.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const d = (a, b) => (parseFloat(a) - parseFloat(b)) / 12.5 * 100 + '%';
-      const g = document.createElement('i'); place(g, move.from, this.flip);
-      i.animate([{ transform: `translate(${d(g.style.left, i.style.left)}, ${d(g.style.top, i.style.top)})` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
-      if (hit && hit !== i) { this.layer.prepend(hit); hit.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease', fill: 'forwards' }).onfinish = () => hit.remove(); }
+  }
+  // Every piece glides from where it was: forward, back, or over to another line. One that is already in place stays still.
+  _arrange(move) {
+    const old = this.at || {}, now = {}, need = [], glide = [];
+    this.at = now;
+    for (const row of this.chess.board()) for (const p of row) if (p) { const k = p.color + p.type, i = old[p.square]; if (i?.dataset.p === k) { now[p.square] = i; delete old[p.square]; if (i.classList.contains('drag')) glide.push([i, p.square]); } else need.push([p, k]); }
+    const spare = Object.keys(old), fresh = !spare.length && !Object.keys(now).length, away = (a, b) => Math.abs(a.charCodeAt(0) - b.charCodeAt(0)) + Math.abs(a[1] - b[1]);
+    // The piece that made the move goes first, so of two knights the right one travels.
+    need.sort((a, b) => (b[0].square === move?.to) - (a[0].square === move?.to));
+    const taken = new Set(), come = [];
+    for (const [p, k] of need) {
+      const to = p.square, own = move && to === move.to && old[move.from] && !taken.has(move.from) ? move.from : null;
+      const from = own || spare.filter(q => !taken.has(q) && old[q].dataset.p === k).sort((a, b) => away(a, to) - away(b, to))[0];
+      let i = from && old[from];
+      if (i) { taken.add(from); if (i.dataset.p !== k) { i.dataset.p = k; i.src = pieceImg(p).src; } glide.push([i, to]); }
+      else { i = pieceImg(p); i.dataset.p = k; place(i, to, this.flip); this.layer.append(i); if (!fresh) come.push(i); }
+      now[to] = i;
     }
+    const time = Math.max(0, ...glide.map(([i, to]) => this._glide(i, to)));
+    for (const q of spare) if (!taken.has(q)) {                        // taken: it goes as the other piece lands on it
+      const i = old[q]; if (!i.animate || still() || !time) { i.remove(); continue; }
+      this.layer.prepend(i); i.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 130, delay: time * .45, easing: 'ease', fill: 'both' }).onfinish = () => i.remove();
+    }
+    if (time && !still()) for (const i of come) i.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: time * .3, easing: 'ease', fill: 'backwards' });
+  }
+  // From wherever it is on the screen now, a finger included, to its square. Further takes a little longer.
+  _glide(i, sq) {
+    const a = i.getBoundingClientRect(); i.getAnimations?.().forEach(x => x.cancel()); i.classList.remove('drag'); place(i, sq, this.flip);
+    const b = i.getBoundingClientRect(); if (!i.animate || still() || !a.width || !b.width) return 0;
+    const x = a.left + a.width / 2 - b.left - b.width / 2, y = a.top + a.height / 2 - b.top - b.height / 2, far = Math.hypot(x, y) / b.width; if (far < .02 && Math.abs(a.width - b.width) < 1) return 0;
+    const duration = Math.min(330, 150 + far * 34); i.style.zIndex = 2;
+    i.animate([{ transform: `translate(${x}px, ${y}px) scale(${a.width / b.width})` }, { transform: 'none' }], { duration, easing: GLIDE }).onfinish = () => { i.style.zIndex = ''; };
+    return duration;
   }
   // Arrows over the pieces: [from, to, 'good' or 'bad'].
   arrows(list = []) {
     this.air.replaceChildren(...list.map(([a, b, kind]) => {
       const at = q => { const f = FILES.indexOf(q[0]), r = +q[1] - 1; return [(this.flip ? 7 - f : f) * 10 + 5, (this.flip ? r : 7 - r) * 10 + 5]; };
-      const [x, y] = at(a), [u, v] = at(b), n = Math.hypot(u - x, v - y), cx = (u - x) / n, cy = (v - y) / n, ex = u - cx * 5.4, ey = v - cy * 5.4;
+      const [x, y] = at(a), [u, v] = at(b), n = Math.hypot(u - x, v - y), cx = (u - x) / n, cy = (v - y) / n;
+      // It stops short of a piece, so the piece stays clear.
+      const start = n < 11 ? 3 : 3.8, end = this.at?.[b] ? 3.6 : 1.6, hx = u - cx * end, hy = v - cy * end, ex = hx - cx * 2.7, ey = hy - cy * 2.7;
       const g = document.createElementNS(SVG, 'g'), l = document.createElementNS(SVG, 'path'), h = document.createElementNS(SVG, 'path');
       g.setAttribute('class', kind || 'bad');
-      l.setAttribute('d', `M${x + cx * 3.4} ${y + cy * 3.4}L${ex} ${ey}`); l.setAttribute('class', 'shaft'); l.setAttribute('pathLength', '1');
-      h.setAttribute('d', `M${u - cx * 2.3} ${v - cy * 2.3}L${ex - cy * 2.1} ${ey + cx * 2.1}L${ex + cy * 2.1} ${ey - cx * 2.1}Z`); h.setAttribute('class', 'tip');
+      l.setAttribute('d', `M${x + cx * start} ${y + cy * start}L${ex + cx * .3} ${ey + cy * .3}`); l.setAttribute('class', 'shaft'); l.setAttribute('pathLength', '1');
+      h.setAttribute('d', `M${hx} ${hy}L${ex - cy * 1.75} ${ey + cx * 1.75}L${ex + cy * 1.75} ${ey - cx * 1.75}Z`); h.setAttribute('class', 'tip');
       g.append(l, h); return g;
     }));
   }
@@ -113,13 +141,14 @@ export class Board {
     };
     const stop = ev => {
       removeEventListener('pointermove', move); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop);
-      p.classList.remove('drag'); place(p, n, this.flip);
+      // A legal move carries on from the finger. Anything else glides home.
+      const home = () => { if (p.classList.contains('drag')) this._glide(p, n); };
       if (!drag) { if (was) { this.sel = null; this.paint(); } return; }
-      if (ev.type === 'pointercancel') return;
+      if (ev.type === 'pointercancel') return home();
       const f = Math.floor((ev.clientX - box.left) / box.width * 8), r = Math.floor((ev.clientY - box.top) / box.height * 8);
-      if (f < 0 || f > 7 || r < 0 || r > 7) return;
+      if (f < 0 || f > 7 || r < 0 || r > 7) return home();
       const to = FILES[this.flip ? 7 - f : f] + (this.flip ? r + 1 : 8 - r);
-      if (to !== n) this._try(n, to);
+      if (to !== n) this._try(n, to); home();
     };
     addEventListener('pointermove', move); addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
   }
