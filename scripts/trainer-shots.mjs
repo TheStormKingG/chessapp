@@ -29,18 +29,43 @@ for (const x of [...Object.values(seed.drills), ...Object.values(seed.log)]) x.e
 seed.start += shift; seed.events = [];
 const newest = Object.values(seed.drills).sort((a, b) => b.end - a.end);
 
+// Every button on the screen: how much room its label has, how big it is under a finger, and what is wrong with it.
+const seen = new Set();
+function buttons() {
+  const r1 = (n) => Math.round(n * 10) / 10, out = [], taps = [];
+  for (const e of document.querySelectorAll('button, a.main, summary, select')) {
+    if (e.matches('.sq, .table, .promo *') || !e.checkVisibility()) continue;
+    const b = e.getBoundingClientRect(); if (!b.width) continue;
+    const range = document.createRange(); range.selectNodeContents(e); let l = Infinity, r = -Infinity, t = Infinity, m = -Infinity;
+    for (const q of [...range.getClientRects()]) if (q.width > 1 && q.height > 1 && q.width < b.width - .5) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); m = Math.max(m, q.bottom); }
+    const filled = e.matches('.main, .second, .danger.solid, .seg button, .item'), a = getComputedStyle(e, '::after'), n = (v) => (a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(v) || 0) : 0);
+    const tap = { l: b.left - n(a.left), r: b.right + n(a.right), t: b.top - n(a.top), b: b.bottom + n(a.bottom) }, line = parseFloat(getComputedStyle(e).lineHeight), up = (b.height - Math.max(line, 0)) / 2, faults = [];
+    const side = Math.min(l - b.left, b.right - r), sideMost = Math.max(l - b.left, b.right - r);
+    if (tap.r - tap.l < 44 || tap.b - tap.t < 44) faults.push('small under a finger'); if (l < b.left || r > b.right || t < b.top - .5 || m > b.bottom + .5) faults.push('label spills over');
+    if (e.matches('.main, .second, .danger.solid, .seg button') && sideMost < up * 1.5) faults.push('tight at the sides');
+    for (const o of taps) if (Math.min(o.r, tap.r) - Math.max(o.l, tap.l) > .6 && Math.min(o.b, tap.b) - Math.max(o.t, tap.t) > .6) faults.push('overlaps ' + o.label);
+    const label = (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40); taps.push({ ...tap, label });
+    out.push({ kind: e.className.split(' ')[0] || e.parentElement.className.split(' ')[0] || e.tagName, label, filled, w: r1(b.width), h: r1(b.height), tap: [r1(tap.r - tap.l), r1(tap.b - tap.t)], side: [r1(l - b.left), r1(b.right - r)], up: r1(up), faults });
+  }
+  return out;
+}
+
 async function draw(name, type, device, scheme, part) {
   const browser = await type.launch(), context = await browser.newContext({ ...device, colorScheme: scheme, serviceWorkers: 'block' }), page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', name, m.text()); });
+  let held = false;
   const shot = async (what, full = false) => {
+    // Everything that moves once has finished, unless it is held on purpose.
+    if (!held) await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getComputedTiming().iterations === Infinity), null, { timeout: 8000 }).catch(() => console.log('PAGE ERROR still moving', name, what));
+    if (!held) for (const b of await page.evaluate(buttons)) { const id = [name, page.viewportSize().width, b.kind, b.label].join('|'); if (!seen.has(id)) { seen.add(id); console.log(`BUTTON ${JSON.stringify({ screen: name, view: page.viewportSize(), what, ...b })}`); } }
     const file = join(DIR, `${name}-${what}.jpg`);
     await page.screenshot({ path: file, type: 'jpeg', quality: 72, fullPage: full, animations: 'allow' });
     if (process.env.PRINT) { const t = readFileSync(file).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT ${name}-${what} ${t.slice(i, i + 4000)}`); }
   };
   // Holds every running movement at one moment, so a picture can be taken in the middle of it.
-  const hold = (ms) => page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms);
-  const play = () => page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
+  const hold = (ms) => (held = true) && page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms);
+  const play = () => ((held = false), true) && page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
   const put = (events, more = {}) => page.evaluate(([s, e, m]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e, ...m })), [seed, events, more]);
   const press = (label) => page.getByRole('button', { name: label, exact: true }).click();
 
