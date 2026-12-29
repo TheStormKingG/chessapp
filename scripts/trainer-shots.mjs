@@ -141,13 +141,13 @@ async function draw(name, type, device, scheme, part) {
 }
 // A short film of the movement, at phone size: opening a loss, moving a piece by hand, stepping through the answer, and going back.
 async function film() {
-  const browser = await chromium.launch(), context = await browser.newContext({ viewport: { width: 428, height: 926 }, deviceScaleFactor: 2, hasTouch: false, colorScheme: 'dark', serviceWorkers: 'block' }), page = await context.newPage();
+  const browser = await chromium.launch({ args: ['--force-device-scale-factor=2', '--window-size=428,926'] }), context = await browser.newContext({ viewport: null, colorScheme: 'dark', serviceWorkers: 'block' }), page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR film', e.message));
   const x = newest[0], wait = (ms) => page.waitForTimeout(ms);
   await page.goto(origin); await page.evaluate((s) => localStorage.setItem('chesstrainer.v1', JSON.stringify(s)), seed); await page.reload(); await wait(1800);
   // A soft dot stands for the finger.
   const dot = () => page.evaluate(() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:99;left:0;top:0;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(255,255,255,.34);box-shadow:0 0 0 1px rgba(0,0,0,.25);pointer-events:none;opacity:0;transition:opacity .15s'; document.documentElement.append(d); let off; const at = (e) => { d.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; }; addEventListener('pointermove', at, true); addEventListener('pointerdown', (e) => { at(e); clearTimeout(off); d.style.opacity = 1; }, true); addEventListener('pointerup', () => { off = setTimeout(() => { d.style.opacity = 0; }, 160); }, true); });
-  await dot();
+  await dot(); console.log('film page', JSON.stringify(await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio])));
   const cdp = await context.newCDPSession(page), frames = [];
   cdp.on('Page.screencastFrame', (f) => { frames.push([f.metadata.timestamp, f.data]); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: 856, maxHeight: 1852, everyNthFrame: 1 });
