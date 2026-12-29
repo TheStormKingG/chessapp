@@ -230,7 +230,7 @@ function folded() { let c = null; try { c = localStorage.getItem(MENU); } catch 
 function fold(e) {
   const el = root.querySelector('.shell'), page = el.querySelector('main'), was = page.getBoundingClientRect().left, small = !el.classList.contains('slim');
   try { localStorage.setItem(MENU, small ? 'small' : 'full'); } catch { /* it holds until the next visit */ }
-  el.classList.toggle('slim', small); e.currentTarget.setAttribute('aria-expanded', String(!small)); e.currentTarget.setAttribute('aria-label', foldName(small));
+  el.classList.toggle('slim', small); el.classList.toggle('unfold', !small); e.currentTarget.setAttribute('aria-expanded', String(!small)); e.currentTarget.setAttribute('aria-label', foldName(small));
   if (page.animate && !still()) page.animate([{ transform: `translateX(${was - page.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32, .72, 0, 1)' });
 }
 const foldName = small => (small ? 'Open the menu' : 'Fold the menu');

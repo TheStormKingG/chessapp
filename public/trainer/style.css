@@ -236,7 +236,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
 }
 @media (hover: hover) and (pointer: fine) {
   .main:hover { background: #fffbea; } .second:hover:not(:disabled) { background: #2a4838; } .row:hover b, .quit:hover { color: var(--gold); } .item:hover:not([aria-current]), .fold:hover, .seg button:hover:not([aria-pressed=true]) { color: var(--ivory); }
-  .me:hover b { color: var(--gold); } .slim .item:hover .l, .slim .me:hover .l { opacity: 1; } .slim .me:hover b { color: inherit; }
+  .me:hover b { color: var(--gold); } .slim .item:hover:not([aria-current]) .l, .slim .me:hover .l { opacity: 1; } .slim .me:hover b { color: inherit; }
   .table:is(button):hover { transform: translateY(-3px); } .link:hover { text-decoration-color: currentColor; }
 }
 
@@ -253,7 +253,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
   .bcol.deal .board { animation: none; }
   .ask .icon { animation: pop .3s var(--out) both; } .ask .icon path { stroke-dasharray: 1; animation: draw .34s .12s ease-out both; } .ask .icon path + path { animation-delay: .26s; }
   .opened .dtop, .opened .ask, .opened .pcol, .next .ask, .next .pcol { animation: rise .42s .06s var(--out) both; } .next .layer { animation: fade .3s ease both; }
-  .menu { transition: width .28s var(--sheet); } .slim .item .l, .slim .me .l { transition: opacity .14s ease .12s; } .shell:not(.slim) .menu .l, .shell:not(.slim) .brand { animation: fade .24s ease; }
+  .menu { transition: width .28s var(--sheet); } .slim .item:hover .l, .slim .me:hover .l { transition: opacity .14s ease .12s; } .unfold .menu .l, .unfold .brand, .unfold .badge { animation: fade .26s ease; }
   .toast { transition: opacity .25s ease, transform .35s var(--out); } @starting-style { .toast { opacity: 0; transform: translate(-50%, 16px); } } .toast.gone { opacity: 0; transform: translate(-50%, 8px); transition-duration: .18s; }
   dialog[open] { transition: opacity .2s ease, transform .28s var(--out); } @starting-style { dialog[open] { opacity: 0; transform: scale(.96); } }
   .pull.busy i { animation: pullrun 1.1s ease-in-out infinite; }
