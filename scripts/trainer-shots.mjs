@@ -43,7 +43,7 @@ function buttons() {
     for (const q of [...texts, ...[...e.querySelectorAll(':scope > svg, :scope > .badge')].map((n) => n.getBoundingClientRect())]) if (q.width > 1) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); m = Math.max(m, q.bottom); }
     const filled = e.matches('.main, .second, .danger.solid, .seg button, .item'), a = getComputedStyle(e, '::after'), n = (v) => (a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(v) || 0) : 0);
     const tap = { l: b.left - n(a.left), r: b.right + n(a.right), t: b.top - n(a.top), b: b.bottom + n(a.bottom) }, line = parseFloat(getComputedStyle(e).lineHeight), up = (b.height - Math.max(line, 0)) / 2, faults = [];
-    const side = Math.min(l - b.left, b.right - r), sideMost = Math.max(l - b.left, b.right - r);
+    const sideMost = Math.max(l - b.left, b.right - r);
     if (tap.r - tap.l < 44 || tap.b - tap.t < 44) faults.push('small under a finger'); if (l < b.left || r > b.right || t < b.top - .5 || m > b.bottom + .5) faults.push('label spills over');
     if (e.matches('.main, .second, .danger.solid, .seg button') && sideMost < up * 1.5) faults.push('tight at the sides');
     for (const o of taps) if (o.bar === bar && Math.min(o.r, tap.r) - Math.max(o.l, tap.l) > .6 && Math.min(o.b, tap.b) - Math.max(o.t, tap.t) > .6) faults.push('overlaps ' + o.label);
@@ -67,8 +67,8 @@ async function draw(name, type, device, scheme, part) {
     if (process.env.PRINT) { const t = readFileSync(file).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT ${name}-${what} ${t.slice(i, i + 4000)}`); }
   };
   // Holds every running movement at one moment, so a picture can be taken in the middle of it.
-  const hold = (ms) => (held = true) && page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms);
-  const play = () => ((held = false), true) && page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
+  const hold = (ms) => { held = true; return page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms); };
+  const play = () => { held = false; return page.evaluate(() => { for (const a of document.getAnimations()) a.play(); }); };
   const put = (events, more = {}) => page.evaluate(([s, e, m]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e, ...m })), [seed, events, more]);
   const press = (label) => page.getByRole('button', { name: label, exact: true }).click();
 
