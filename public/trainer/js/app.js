@@ -76,6 +76,7 @@ const ICON = {
   today: ['M4 4h16v16H4z', 'M12 4v16', 'M4 12h16'], mistakes: ['M5 20V12', 'M12 20V5', 'M19 20v-5'], settings: ['M4 8h9', 'M19 8h1', 'M4 16h1', 'M11 16h9', 'M16 5.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2', 'M8 13.4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 1 0 0-5.2'],
   drills: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17', 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8', 'M12 11.9v.2'],
   lessons: ['M12 7v13', 'M12 7C10 5 7 4.5 3.5 4.7v13C7 17.5 10 18 12 20', 'M12 7c2-2 5-2.5 8.5-2.3v13C17 17.5 14 18 12 20'],
+  fold: ['M4 5h16v14H4z', 'M9.5 5v14'],
   back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12', 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
 };
 function icon(name) {
@@ -88,7 +89,7 @@ function icon(name) {
 // ---------- moving between screens ----------
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const OUT = 'cubic-bezier(.23, 1, .32, 1)';
-let entered = -1e9, lastTab = null;
+let entered = -1e9;
 const enter = () => { entered = performance.now(); };
 // Changes the screen. The small board he pressed (`from`) grows into the big one (`to`), and goes back to its place on closing.
 function swap(change, from, to) {
@@ -205,18 +206,50 @@ export function paint() {
   if (drill || reading) return;
   const y = scrollY, age = performance.now() - entered, page = D().user ? shell() : welcome();
   if (age < 900) { page.classList.add('enter'); page.style.setProperty('--age', -Math.round(age) + 'ms'); }   // a repaint picks the entrance up where it was
+  const lit = () => root.querySelector('.menu [aria-current] .knob'), a = lit()?.getBoundingClientRect(), key = document.activeElement?.closest?.('.menu [data-k]')?.dataset.k;
   root.replaceChildren(page);
   scrollTo(0, y);
+  if (key) root.querySelector(`.menu [data-k=${key}]`)?.focus({ preventScroll: true });      // the keyboard stays where it was
+  // The soft row behind the open page slides over from the last one.
+  const knob = a && lit(), b = knob && knob.getBoundingClientRect();
+  if (b && knob.animate && !still() && (a.left !== b.left || a.top !== b.top)) knob.animate(a.width === b.width && a.height === b.height ? [{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: 'none' }] : [{ opacity: 0 }, { opacity: 1 }], { duration: 280, easing: OUT });
 }
-const TABS = [['today', 'Today'], ['drills', 'Drills'], ['mistakes', 'Mistakes'], ['lessons', 'Lessons'], ['settings', 'Settings']];
+// ---------- the menu ----------
+// The four pages he trains with, then Settings on its own. On a phone the four sit under the thumb and Settings goes to the top corner.
+const MAIN = [['today', 'Today'], ['drills', 'Drills'], ['mistakes', 'Mistakes'], ['lessons', 'Lessons']], TABS = [...MAIN, ['settings', 'Settings']];
+const MENU = 'chesstrainer.menu', narrow = matchMedia('(max-width: 1099px)');
+narrow.addEventListener?.('change', () => paint());
 function go(k) { tab = k; filter = null; enter(); paint(); scrollTo(0, 0); }
+// What is waiting on each page. Nothing waiting, no number.
+function counts() {
+  const w = waiting(), n = w.fresh.length + w.back.length, d = bank ? Math.max(0, left_()) : 0;
+  return { today: n > 0 && [n, `${plural(n, 'loss')} waiting`], drills: d > 0 && [d, `${plural(d, 'drill')} to go today`] };
+}
+// On a computer the menu can fold down to its icons. A narrow window starts folded, and his own choice wins and is kept.
+function folded() { let c = null; try { c = localStorage.getItem(MENU); } catch { /* it starts from the window's size */ } return c ? c === 'small' : narrow.matches; }
+function fold(e) {
+  const el = root.querySelector('.shell'), page = el.querySelector('main'), was = page.getBoundingClientRect().left, small = !el.classList.contains('slim');
+  try { localStorage.setItem(MENU, small ? 'small' : 'full'); } catch { /* it holds until the next visit */ }
+  el.classList.toggle('slim', small); e.currentTarget.setAttribute('aria-expanded', String(!small)); e.currentTarget.setAttribute('aria-label', foldName(small));
+  if (page.animate && !still()) page.animate([{ transform: `translateX(${was - page.getBoundingClientRect().left}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.32, .72, 0, 1)' });
+}
+const foldName = small => (small ? 'Open the menu' : 'Fold the menu');
+function menu(slim) {
+  const at = counts();
+  const item = ([k, l]) => h('button.item', { type: 'button', 'data-k': k, onclick: () => go(k), 'aria-current': tab === k ? 'page' : null, 'aria-describedby': at[k] ? 'n-' + k : null },
+    h('i.knob', { 'aria-hidden': 'true' }), icon(k), h('span.l', {}, l), at[k] && h('span.badge', { 'aria-hidden': 'true' }, at[k][0] > 99 ? '99+' : String(at[k][0])));
+  return h('nav.menu', { 'aria-label': 'Main' },
+    h('div.mhead', {}, h('img.mark', { src: 'icons/icon-180.png', alt: '', width: '30', height: '30' }), h('strong.brand', {}, 'Chess Trainer'),
+      h('button.fold', { type: 'button', onclick: fold, 'aria-expanded': String(!slim), 'aria-label': foldName(slim) }, icon('fold'))),
+    h('div.tabs', {}, MAIN.map(item)),
+    h('div.foot', {}, item(TABS[4]),
+      h('button.me', { type: 'button', onclick: () => { go('settings'); document.getElementById('devices')?.scrollIntoView?.({ block: 'center' }); }, 'aria-label': `${D().user}, your account` },
+        h('i.face', { 'aria-hidden': 'true' }, D().user[0].toUpperCase()), h('span.l', {}, h('b', {}, D().user), h('small', {}, cloud.on ? cloud.email : 'Saved on this device')))),
+    MAIN.map(([k]) => at[k] && h('span', { id: 'n-' + k, hidden: true }, at[k][1])));
+}
 function shell() {
-  const page = { today, drills: drillsPage, mistakes, lessons, settings }[tab](), at = TABS.findIndex(t => t[0] === tab), was = lastTab ?? at; lastTab = at;
-  const knob = h('span.knob', { 'aria-hidden': 'true' }); knob.style.transform = `translateX(${at * 100}%)`;
-  if (was !== at && knob.animate && !still()) knob.animate([{ transform: `translateX(${was * 100}%)` }, { transform: `translateX(${at * 100}%)` }], { duration: 320, easing: OUT });
-  return h('div.shell', {},
-    h('header.top', {}, h('strong.brand', {}, 'Chess Trainer'),
-      h('nav.tabs', { 'aria-label': 'Main' }, knob, TABS.map(([k, l]) => h('button', { type: 'button', onclick: () => go(k), 'aria-current': tab === k ? 'page' : null }, icon(k), l)))),
+  const page = { today, drills: drillsPage, mistakes, lessons, settings }[tab](), slim = folded();
+  return h('div.shell' + (slim ? '.slim' : ''), {}, menu(slim),
     store.full && h('p.warn', { role: 'alert' }, 'This browser has no room left to save your progress. Copy your progress out in Settings.'),
     page);
 }
@@ -284,7 +317,7 @@ function today() {
       h('div.say', {}, top && h('p.whose', {}, `Against ${top.x.opp}, ${when(top.x.end)}`), h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox())),
     h('div.side', {},
       card,
-      h('section.day', {}, h('h2', {}, 'Today'), slots(played, plan), h('p.quiet', {}, played.length ? `${plural(played.length, 'game')} played, your plan is ${plan}` : `No games yet today. Your plan is ${plan}.`)),
+      h('section.day', {}, h('h2', {}, 'Games today'), slots(played, plan), h('p.quiet', {}, played.length ? `${plural(played.length, 'game')} played, your plan is ${plan}` : `No games yet today. Your plan is ${plan}.`)),
       n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
       m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
       w.later.length > 0 && h('section', {}, h('h2', {}, 'Coming back'), h('ul.list', {}, w.later.slice(0, 4).map(l => row(l)))),
@@ -393,7 +426,7 @@ function settings() {
   return h('main.settings', {}, h('div', {},
     h('h1', {}, 'Settings'),
     h('section', {}, h('h2', {}, 'Your plan'), h('p.line', {}, h('label', { for: 'plan' }, 'Games a day'), plan)),
-    h('section', {}, h('h2', {}, 'Phone and computer'), cloud.on ? signedIn() : [
+    h('section', { id: 'devices' }, h('h2', {}, 'Phone and computer'), cloud.on ? signedIn() : [
       cloud.ready && h('div.google', {}, h('p', {}, 'Sign in and your results are the same on every device.'), h('div.btns', {}, googleBtn('main')), h('p.or', {}, 'or move them by hand')),
       h('p', {}, 'Your results are kept on each device. To match them up, copy your progress here, then bring it in on the other one. Nothing is lost if both have new results.'),
       h('div.btns', {}, btn('Copy my progress', async e => { try { await navigator.clipboard.writeText(code); toast('Copied. Now paste it on your other device.'); } catch { const t = document.getElementById('code'); t.hidden = false; t.select(); toast('Select the code and copy it.'); } }, 'second')),

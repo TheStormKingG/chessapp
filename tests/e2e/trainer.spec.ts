@@ -87,6 +87,31 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.getByRole('button', { name: 'All lessons' }).click();
     }
+    // The menu: one row height and one gap, nothing under it, and a number only where something is waiting.
+    const nav = page.getByRole('navigation', { name: 'Main' }), rows = nav.locator('.tabs .item'), number = (n: string) => nav.getByRole('button', { name: n, exact: true }).locator('.badge');
+    await settled();
+    const boxes = await rows.evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n)); }));
+    expect(boxes).toHaveLength(4);
+    const along = size.width < 800 ? 0 : 1, gaps = boxes.slice(1).map((b, i) => b[along]! - boxes[i]![along]!);
+    expect(new Set(gaps.map((g) => Math.abs(g - gaps[0]!) < 2)).size).toBe(1);
+    expect(new Set(boxes.map((b) => b[1 - along])).size).toBe(1);
+    expect(new Set(boxes.map((b) => b[3])).size).toBe(1);
+    expect(Math.min(...boxes.map((b) => b[3]!))).toBeGreaterThanOrEqual(42);
+    await expect(number('Today')).toHaveCount(0);
+    await expect(number('Drills')).toHaveText('8');
+    await nav.getByRole('button', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Settings');
+    if (size.width > 800) {
+      const clear = async () => { await settled(); const m = (await page.locator('.menu').boundingBox())!, p = (await page.locator('.shell > main').boundingBox())!; expect(p.x).toBeGreaterThanOrEqual(m.x + m.width + 24); return m.width; };
+      const wide = await clear();
+      await nav.getByRole('button', { name: 'Fold the menu' }).click();
+      expect(await clear()).toBeLessThan(wide / 2);
+      await page.reload();
+      await nav.getByRole('button', { name: 'Settings', exact: true }).click(); // The light round the board on Today never stops.
+      expect(await clear()).toBeLessThan(wide / 2);
+      await nav.getByRole('button', { name: 'Open the menu' }).click();
+      expect(await clear()).toBe(wide);
+    }
     // A day of drills: eight fresh positions, each with its reason, all of them inside the screen.
     await page.getByRole('button', { name: 'Drills', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('8 drills picked for you');
@@ -107,6 +132,7 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     await page.getByRole('button', { name: 'Done for today' }).first().click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Done for today');
     await expect(page.locator('.marks .no')).toHaveCount(8);
+    await expect(number('Drills')).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 }

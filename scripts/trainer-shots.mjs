@@ -69,7 +69,21 @@ async function draw(name, type, device, scheme, part) {
   await press('Mistakes'); await page.waitForTimeout(1200); await shot('mistakes'); await shot('mistakes-full', true);
   await press('Lessons'); await page.waitForTimeout(1200); await shot('lessons'); await shot('lessons-full', true);
   for (const l of await page.locator('.lessons .row').all()) if (/Five questions|Loose pieces/.test(await l.textContent())) { await l.click(); await page.waitForTimeout(900); await shot(`lesson-${(await page.locator('.ask').textContent()).slice(0, 5).trim()}-full`, true); await page.locator('.quit').click(); await page.waitForTimeout(700); }
-  await press('Settings'); await page.waitForTimeout(900); await shot('settings-full', true);
+  await press('Settings'); await page.waitForTimeout(900); await shot('settings'); await shot('settings-full', true);
+  // The menu at other sizes, folded and open, and with everything waiting.
+  await put(newest.slice(3).map((d, i) => [d.id, Date.now() - 86400000 * 4, i % 2 ? 2 : 1])); await page.reload(); await page.waitForTimeout(1500);
+  const sizes = name === 'desk' ? [[1440, 800], [1280, 720], [1024, 768], [820, 1180], [1920, 1000], [1280, 600]] : [[375, 667], [390, 844]];
+  for (const [w, t] of sizes) for (const tab of ['Today', 'Mistakes', 'Lessons', 'Settings']) {
+    if (tab !== 'Today' && w !== 1280 && w !== 1024 && w !== 1920 && w !== 375) continue;
+    await page.setViewportSize({ width: w, height: t }); await press(tab); await page.waitForTimeout(900); await shot(`menu-${w}x${t}-${tab}`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) console.log('PAGE ERROR too wide', name, w, tab, over);
+  }
+  if (name === 'desk') {
+    await page.setViewportSize({ width: 1440, height: 800 }); await press('Today'); await page.waitForTimeout(900);
+    await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('.fold').click()); }); await page.waitForTimeout(60); await hold(120); await shot('fold-moving'); await play(); await page.waitForTimeout(600); await shot('fold');
+    await page.getByRole('button', { name: 'Mistakes', exact: true }).hover(); await page.waitForTimeout(500); await shot('fold-name');
+    await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('[data-k=lessons]').click()); }); await page.waitForTimeout(60); await hold(90); await shot('slide-moving'); await play();
+  }
   }
   if (part !== 'main') {
   // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
