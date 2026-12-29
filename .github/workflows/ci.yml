@@ -53,7 +53,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium webkit --with-deps
-      - run: npx playwright test tests/e2e/trainer.spec.ts tests/e2e/trainer-pull.spec.ts
+      - run: npx playwright test tests/e2e/trainer
+        env:
+          PREVIEW: '1'
       - run: node scripts/trainer-shots.mjs
         env:
           PRINT: '1'
