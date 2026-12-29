@@ -51,6 +51,13 @@ for (const size of [{ name: 'phone', width: 390, height: 844 }, { name: 'compute
     };
     await settled();
     const first = await inOrder();
+    // Buttons: big enough under a finger, and more room beside the label than above it.
+    for (const b of await page.locator('.steps .second, .seg button, .pcol .main').all()) {
+      const r = await b.evaluate((e) => { const q = document.createRange(), o = e.getBoundingClientRect(); q.selectNodeContents(e); const i = q.getBoundingClientRect(); return { h: o.height, side: Math.max(i.left - o.left, o.right - i.right), over: i.left < o.left || i.right > o.right }; });
+      expect(r.h).toBeGreaterThanOrEqual(42);
+      expect(r.side).toBeGreaterThanOrEqual(12);
+      expect(r.over).toBe(false);
+    }
     for (const line of ['Better move', 'Your game']) {
       await page.getByRole('button', { name: line }).click();
       const go = page.getByRole('button', { name: 'Next', exact: true });

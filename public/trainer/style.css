@@ -83,7 +83,7 @@ a { color: var(--ivory); text-decoration-color: rgba(241, 237, 220, .4); text-un
 .second { min-height: 48px; padding: 10px 24px; background: var(--raise2); color: var(--ivory); box-shadow: 0 0 0 1px rgba(222, 236, 214, .1) inset; }
 .main:active, .second:active, .danger.solid:active, .row:active, .table:is(button):active { transform: scale(.975); }
 .main:disabled { opacity: .6; cursor: default; } .second:disabled { opacity: .38; cursor: default; transform: none; }
-.link { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ivory); font-weight: 560; text-decoration: underline; text-decoration-color: rgba(241, 237, 220, .4); text-underline-offset: 4px; }
+.link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ivory); font-weight: 560; text-decoration: underline; text-decoration-color: rgba(241, 237, 220, .4); text-underline-offset: 4px; }
 .danger { color: var(--bad); text-decoration-color: rgba(255, 143, 120, .45); }
 .danger.solid { min-height: 48px; padding: 10px 24px; background: var(--bad); color: #2a0f09; }
 .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; } .btns .main { flex: 1 1 170px; width: auto; }
@@ -236,7 +236,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
   .view .seg button { padding: 0 16px; min-height: 42px; font-size: 16px; } .seg + .steps .second, .seg + .steps .now b { font-size: 16px; } .seg + .steps .second { padding: 10px 20px; } .seg + .steps .second:first-child { padding-left: 12px; } .seg + .steps .second:last-child { padding-right: 12px; }
   @container (min-width: 575px) { .seg + .steps .second { padding: 10px 24px; } .seg + .steps .second:first-child { padding-left: 16px; } .seg + .steps .second:last-child { padding-right: 16px; } }
   /* A small board leaves less room: Back and Next become two square arrows, and keep their names for a screen reader. */
-  @container (max-width: 514px) { .view .seg button { padding: 0 12px; } .seg + .steps .second, .seg + .steps .second:first-child, .seg + .steps .second:last-child { width: 48px; padding: 0; } .seg + .steps .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @container (max-width: 514px) { .view .seg button { padding: 0 14px; } .seg + .steps .second, .seg + .steps .second:first-child, .seg + .steps .second:last-child { width: 48px; padding: 0; } .seg + .steps .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
   .board { border-radius: 4px; overflow: hidden; } .rk, .fl { font-size: 13px; }
   .toast { bottom: 32px; }
 }
