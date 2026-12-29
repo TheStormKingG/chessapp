@@ -1,7 +1,6 @@
 // Draws the trainer's screens in WebKit at iPhone size and in Chromium at computer size, for a look before publishing.
-// Pictures go to test-results/shots. With PRINT=1 they are also written to the log, as text.
+// Pictures go to test-results/shots, and the frames of a short film of the movement to test-results/shots/film.
 import { chromium, devices, webkit } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -64,8 +63,7 @@ async function draw(name, type, device, scheme, part) {
     if (!held) await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getComputedTiming().iterations === Infinity), null, { timeout: 8000 }).catch(() => console.log('PAGE ERROR still moving', name, what));
     if (!held) for (const b of await page.evaluate(buttons)) { const id = [name, page.viewportSize().width, b.kind, b.label].join('|'); if (!seen.has(id)) { seen.add(id); console.log(`BUTTON ${JSON.stringify({ screen: name, view: page.viewportSize(), what, ...b })}`); } }
     const file = join(DIR, `${name}-${what}.jpg`);
-    await page.screenshot({ path: file, type: 'jpeg', quality: 72, fullPage: full, animations: 'allow' });
-    if (process.env.PRINT) { const t = readFileSync(file).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT ${name}-${what} ${t.slice(i, i + 4000)}`); }
+    await page.screenshot({ path: file, type: 'jpeg', quality: 93, fullPage: full, animations: 'allow' });
   };
   // Holds every running movement at one moment, so a picture can be taken in the middle of it.
   const hold = (ms) => { held = true; return page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms); };
@@ -163,8 +161,6 @@ async function film() {
   const out = join(DIR, 'film'); mkdirSync(out, { recursive: true }); let list = '';
   frames.forEach(([t, data], i) => { writeFileSync(join(out, `${i}.jpg`), Buffer.from(data, 'base64')); list += `file '${i}.jpg'\nduration ${(i + 1 < frames.length ? frames[i + 1][0] - t : 0.5).toFixed(4)}\n`; });
   writeFileSync(join(out, 'list.txt'), list + `file '${frames.length - 1}.jpg'\n`); console.log('film frames', frames.length, (frames.at(-1)[0] - frames[0][0]).toFixed(1), 'seconds');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-i', join(out, 'list.txt'), '-vf', 'fps=60,scale=856:-2,format=yuv420p', '-c:v', 'libx264', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', join(DIR, 'film.mp4')]);
-  if (process.env.PRINT) { const t = readFileSync(join(DIR, 'film.mp4')).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT film.mp4 ${t.slice(i, i + 4000)}`); }
 }
 const only = process.env.ONLY, jobs = [];
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
