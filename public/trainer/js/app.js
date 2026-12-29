@@ -301,7 +301,7 @@ function paintStatus() { const b = document.getElementById('status'); if (b) { i
 function today() {
   const w = waiting(), n = w.fresh.length, m = w.back.length, played = store.today(), plan = D().plan;
   let title, text, action, fit = false;
-  if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.'; action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh', root.querySelector('.table .mini')), 'main'); }
+  if (n) { title = n === 1 ? 'Review 1 loss before you play again' : `Review ${n} losses before you play again`; text = 'Newest first. Each one takes a minute or two.' + (m ? ` After ${n === 1 ? 'it' : 'them'}, ${m === 1 ? 'an old mistake is' : `${m} old mistakes are`} back for another try.` : ''); action = btn(`Review your ${n === 1 ? '' : 'newest '}loss`, () => start('fresh', root.querySelector('.table .mini')), 'main'); }
   else if (m) { title = m === 1 ? 'An old mistake is back' : `${m} old mistakes are back`; text = 'See if you still find the better move.'; action = btn(m === 1 ? 'Try it again' : `Try the first one`, () => start('back', root.querySelector('.table .mini')), 'main'); }
   else if (live.busy && !w.all.length) { title = 'Getting your games'; text = 'Your first loss will be ready in under a minute. Keep this open.'; }
   else if (!w.all.length) { title = 'No losses to review yet'; text = 'When you lose a rapid game on Chess.com, it shows up here.'; }

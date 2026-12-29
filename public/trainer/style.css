@@ -5,7 +5,7 @@
   color-scheme: dark;
   --felt: #0f1f18; --lamp: #1d3a2c; --raise: #182c22; --raise2: #213a2d; --rule: rgba(222, 236, 214, .11);
   --ivory: #f1eddc; --soft: #a9b9a6; --ink: #13201a;
-  --mark: #e8e36b; --gold: #dcbc74; --lit: #f0d9a0; --tint: rgba(220, 188, 116, .15); --good: #a6d98a; --bad: #ff8f78;
+  --mark: #e8e36b; --gold: #dcbc74; --lit: #f0d9a0; --tint: rgba(222, 236, 214, .1); --good: #a6d98a; --bad: #ff8f78;
   --gild: #7d6233, #f0dca6 7%, #b9934f 14%, #7d6233 26%, #a98548 50%, #7d6233 74%, #7d6233;
   --lt: #ebecd0; --dk: #739552;
   --out: cubic-bezier(.23, 1, .32, 1); --sheet: cubic-bezier(.32, .72, 0, 1);
@@ -41,8 +41,8 @@ a { color: var(--ivory); text-decoration-color: rgba(241, 237, 220, .4); text-un
 .item .knob { display: none; position: absolute; inset: 0; border-radius: inherit; background: var(--tint); } .item[aria-current] .knob { display: block; }
 .item[aria-current] { color: var(--lit); }
 .tabs .item { flex-direction: column; gap: 1px; min-height: 54px; border-radius: 17px; font-size: 12px; }
-.badge { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-size: 12px; font-weight: 660; line-height: 1; font-variant-numeric: tabular-nums; background: var(--gold); color: var(--ink); }
-.tabs .item .badge { position: absolute; left: calc(50% + 4px); top: 4px; box-shadow: 0 0 0 2px var(--raise2); }
+.badge { display: grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; border-radius: 10px; font-size: 12px; font-weight: 660; line-height: 1; background: var(--gold); color: var(--ink); }
+.tabs .item .badge { position: absolute; left: calc(50% + 6px); top: 3px; box-shadow: 0 0 0 2px var(--raise2); }
 .foot .item { width: 44px; height: 44px; margin-right: -11px; border-radius: 50%; } .foot .item .l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* The page fades out behind the bar at the bottom. */
@@ -217,15 +217,15 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
   /* Folded: icons only, and each name comes out beside its icon when he points at it. */
   .slim .brand { display: none; } .slim .mhead { flex-direction: column; height: auto; padding: 3px 0 0; gap: 12px; } .slim .menu { gap: 10px; }
   .slim .tabs .item, .slim .foot .item { width: 48px; padding: 0; justify-content: center; } .slim .me { padding-left: 9px; }
-  .slim .item .l, .slim .foot .item .l, .slim .me .l { position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); padding: 7px 12px; border-radius: 10px; background: var(--ivory); color: var(--ink); font-size: 14px; font-weight: 600; opacity: 0; visibility: hidden; pointer-events: none; box-shadow: 0 10px 24px -8px rgba(3, 10, 7, .8); }
+  .slim .item .l, .slim .foot .item .l, .slim .me .l { position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%); padding: 7px 12px; border-radius: 10px; background: var(--ivory); color: var(--ink); font-size: 14px; font-weight: 600; opacity: 0; pointer-events: none; box-shadow: 0 10px 24px -8px rgba(3, 10, 7, .8); }
   .slim .me { position: relative; } .slim .me small { display: none; } .slim .me b { max-width: 220px; } .slim .me .l { top: calc(50% + 5px); }
-  .slim .item:focus-visible .l, .slim .me:focus-visible .l { opacity: 1; visibility: visible; }
+  .slim .item:focus-visible .l, .slim .me:focus-visible .l { opacity: 1; }
   .slim .tabs .item .badge { position: absolute; left: 27px; top: 3px; min-width: 18px; height: 18px; padding: 0 4px; margin: 0; font-size: 11.5px; background: var(--gold); color: var(--ink); box-shadow: 0 0 0 2px #0e1c16; }
   .today .hero, .drills .hero { flex-direction: row; align-items: center; gap: clamp(36px, 4.6vw, 64px); padding: 14px 0 44px; } .today .table, .drills .table { flex: none; width: min(470px, 57vh, 45%); margin: 0; padding: 12px; } .say { gap: 14px; } .say .main, .say .second { width: auto; align-self: flex-start; padding: 14px 34px; }
   h1 { font-size: clamp(38px, 3.35vw, 50px); line-height: 1.04; } .lead { font-size: 19px; }
   .today .side, .drills .side { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 56px clamp(36px, 4.6vw, 64px); margin-top: 34px; padding-top: 44px; border-top: 1px solid var(--rule); }
   .mistakes { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(40px, 5vw, 72px); align-items: start; padding-top: 10px; } .mistakes .side { margin-top: 26px; } .mistakes h1, .settings h1, .lessons h1 { font-size: clamp(36px, 3vw, 44px); }
-  .lessons .hero { gap: 14px; padding: 10px 0 10px; } .settings { padding-top: 10px; } .lessons .hero .main { width: auto; align-self: flex-start; padding: 14px 34px; } .lessons .side { display: block; columns: 2; column-gap: clamp(36px, 4.6vw, 64px); } .lessons .side section { break-inside: avoid; padding-bottom: 48px; }
+  .lessons .hero { gap: 14px; padding: 24px 0 10px; } .settings { padding-top: 24px; } .settings .google .main { flex: none; width: auto; padding: 14px 34px; } .lessons .hero .main { width: auto; align-self: flex-start; padding: 14px 34px; } .lessons .side { display: block; columns: 2; column-gap: clamp(36px, 4.6vw, 64px); } .lessons .side section { break-inside: avoid; padding-bottom: 48px; }
   /* The board stays in sight while he reads beside it. */
   .bcol { position: sticky; top: 14px; }
   .drill { padding: 0 32px 28px; } .dtop { padding: 0; min-height: 60px; margin-left: -6px; } .ask { min-height: 0; padding: 0 0 16px; font-size: 28px; line-height: 1.15; } .ask .icon { width: 30px; height: 30px; }
@@ -236,7 +236,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: 22px; padding
 }
 @media (hover: hover) and (pointer: fine) {
   .main:hover { background: #fffbea; } .second:hover:not(:disabled) { background: #2a4838; } .row:hover b, .quit:hover { color: var(--gold); } .item:hover:not([aria-current]), .fold:hover, .seg button:hover:not([aria-pressed=true]) { color: var(--ivory); }
-  .me:hover b { color: var(--gold); } .slim .item:hover .l, .slim .me:hover .l { opacity: 1; visibility: visible; } .slim .me:hover b { color: inherit; }
+  .me:hover b { color: var(--gold); } .slim .item:hover .l, .slim .me:hover .l { opacity: 1; } .slim .me:hover b { color: inherit; }
   .table:is(button):hover { transform: translateY(-3px); } .link:hover { text-decoration-color: currentColor; }
 }
 
