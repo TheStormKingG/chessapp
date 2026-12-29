@@ -59,7 +59,7 @@ function buttons() {
 async function draw(name, type, device, scheme, part) {
   const browser = await type.launch(), context = await browser.newContext({ ...device, colorScheme: scheme, serviceWorkers: 'block' }), page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message));
-  page.on('console', (m) => { if (m.type() === 'error') !/apply a stylesheet/.test(m.text()) && console.log('CONSOLE', name, m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/apply a stylesheet/.test(m.text())) console.log('CONSOLE', name, m.text()); });
   let held = false;
   const shot = async (what, full = false) => {
     // Everything that moves once has finished, unless it is held on purpose.
