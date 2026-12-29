@@ -1,13 +1,16 @@
 // Draws the trainer's screens in WebKit at iPhone size and in Chromium at computer size, for a look before publishing.
-// Pictures go to test-results/shots, and the frames of a short film of the movement to test-results/shots/film.
+// Pictures and a short film of the movement go to test-results/shots. With PRINT=1 they are also written to the log, as text.
 import { chromium, devices, webkit } from '@playwright/test';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { homedir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 
 const ROOT = join(process.cwd(), 'public', 'trainer'), DIR = join('test-results', 'shots');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 mkdirSync(DIR, { recursive: true });
+const print = (name, file) => { if (process.env.PRINT) { const t = readFileSync(file).toString('base64'); for (let i = 0; i < t.length; i += 4000) console.log(`SHOT ${name} ${t.slice(i, i + 4000)}`); } };
 
 const server = createServer((q, a) => {
   const path = new URL(q.url, 'http://x').pathname;
@@ -56,14 +59,15 @@ function buttons() {
 async function draw(name, type, device, scheme, part) {
   const browser = await type.launch(), context = await browser.newContext({ ...device, colorScheme: scheme, serviceWorkers: 'block' }), page = await context.newPage();
   page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message));
-  page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE', name, m.text()); });
+  page.on('console', (m) => { if (m.type() === 'error') !/apply a stylesheet/.test(m.text()) && console.log('CONSOLE', name, m.text()); });
   let held = false;
   const shot = async (what, full = false) => {
     // Everything that moves once has finished, unless it is held on purpose.
     if (!held) await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect.getComputedTiming().iterations === Infinity), null, { timeout: 8000 }).catch(() => console.log('PAGE ERROR still moving', name, what));
     if (!held) for (const b of await page.evaluate(buttons)) { const id = [name, page.viewportSize().width, b.kind, b.label].join('|'); if (!seen.has(id)) { seen.add(id); console.log(`BUTTON ${JSON.stringify({ screen: name, view: page.viewportSize(), what, ...b })}`); } }
     const file = join(DIR, `${name}-${what}.jpg`);
-    await page.screenshot({ path: file, type: 'jpeg', quality: 93, fullPage: full, animations: 'allow' });
+    await page.screenshot({ path: file, type: 'jpeg', quality: 84, fullPage: full, animations: 'allow' });
+    print(`${name}-${what}`, file);
   };
   // Holds every running movement at one moment, so a picture can be taken in the middle of it.
   const hold = (ms) => { held = true; return page.evaluate((t) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = t; } return document.getAnimations().length; }, ms); };
@@ -157,10 +161,11 @@ async function film() {
   await tap(key('Next')); await wait(900); if (await key('Next').isEnabled()) { await tap(key('Next')); await wait(900); } await tap(key('Back')); await wait(700); await tap(key('Your game')); await wait(1300); if (await key('Next').isEnabled()) { await tap(key('Next')); await wait(1100); }
   await tap(page.locator('.quit')); await wait(1200); await tap(page.locator('[data-k=drills]')); await wait(1100); await tap(page.locator('[data-k=lessons]')); await wait(1300);
   await cdp.send('Page.stopScreencast'); await browser.close();
-  // Frames come only when something changed, so each one is held until the next.
-  const out = join(DIR, 'film'); mkdirSync(out, { recursive: true }); let list = '';
-  frames.forEach(([t, data], i) => { writeFileSync(join(out, `${i}.jpg`), Buffer.from(data, 'base64')); list += `file '${i}.jpg'\nduration ${(i + 1 < frames.length ? frames[i + 1][0] - t : 0.5).toFixed(4)}\n`; });
-  writeFileSync(join(out, 'list.txt'), list + `file '${frames.length - 1}.jpg'\n`); console.log('film frames', frames.length, (frames.at(-1)[0] - frames[0][0]).toFixed(1), 'seconds');
+  // Frames come only when something changed, so each one is held until the next. Playwright brings a small ffmpeg of its own.
+  const home = join(homedir(), '.cache/ms-playwright'), tool = join(home, readdirSync(home).find((d) => d.startsWith('ffmpeg')) ?? '', 'ffmpeg-linux'), file = join(DIR, 'film.webm'), even = []; let k = 0;
+  for (let t = frames[0][0]; t < frames.at(-1)[0] + 0.4; t += 1 / 50) { while (k + 1 < frames.length && frames[k + 1][0] <= t) k++; even.push(Buffer.from(frames[k][1], 'base64')); }
+  execFileSync(tool, ['-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '50', '-i', 'pipe:0', '-y', '-an', '-c:v', 'vp8', '-qmin', '0', '-qmax', '24', '-crf', '6', '-b:v', '9M', '-deadline', 'good', '-threads', '4', file], { input: Buffer.concat(even), maxBuffer: 1e9 });
+  console.log('film frames', frames.length, (even.length / 50).toFixed(1), 'seconds'); print('film.webm', file);
 }
 const only = process.env.ONLY, jobs = [];
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));

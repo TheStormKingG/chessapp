@@ -54,11 +54,8 @@ jobs:
       - run: npm ci
       - run: npx playwright install chromium webkit --with-deps
       - run: node scripts/trainer-shots.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: trainer-shots
-          path: test-results/shots
-          retention-days: 3
+        env:
+          PRINT: '1'
   check:
     if: ${{ !inputs.trainer_shots }}
     runs-on: ubuntu-latest
