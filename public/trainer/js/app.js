@@ -542,14 +542,14 @@ function show(was) {
     const lines = { better: { fen: x.fen, line: x.good.line }, game: { fen: x.fen, line: [x.played.u, ...x.bad.line] } }; let mode = x.ask === 'no' ? 'game' : 'better', at = x.ask === 'no' ? 2 : 1;
     const tabs = h('div.seg', { role: 'group', 'aria-label': 'Which line to look at' }, h('span.knob', { 'aria-hidden': 'true' })), now = h('span.now', { role: 'status' });
     const look = m => btn(m === 'better' ? (x.ask === 'yes' ? bm.san : 'Better move') : own ? 'Your game' : x.ask === 'no' ? asked.san : 'Tempting', () => { mode = m; at = 1; draw(); }), better = look('better'), game = look('game');
-    const back = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), 'Back'), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, 'Next', icon('next'));
+    const back = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), h('span.t', {}, 'Back')), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, h('span.t', {}, 'Next'), icon('next'));
     tabs.append(better, game);
     const draw = () => {
       const { fen, line } = lines[mode], c = new Chess(fen), ms = []; for (const u of line) { const q = tryPlay(c, u); if (!q) break; ms.push(q); }
       at = Math.max(0, Math.min(at, ms.length)); const cur = ms[at - 1];
       board.set(cur ? cur.after : fen, cur ? { move: cur } : { last: x.last }); board.mark(cur ? { [mode === 'better' ? 'good' : 'bad']: [cur.to] } : {});
       tabs.dataset.on = mode; better.setAttribute('aria-pressed', String(mode === 'better')); game.setAttribute('aria-pressed', String(mode === 'game'));
-      fill(now, h('small', {}, cur ? side(cur.color) : 'Before'), ' ', h('b', {}, cur ? cur.san : 'the move')); back.disabled = at === 0; fwd.disabled = at === ms.length;
+      fill(now, h('small', {}, cur ? side(cur.color) : 'At the'), ' ', h('b', {}, cur ? cur.san : 'start')); back.disabled = at === 0; fwd.disabled = at === ms.length;
       const c1 = cur ? captions(x, line[0], line.slice(1), at - 1)[at - 1] : null;
       fill(cap_, c1 ? c1.text : `The position${own ? ' in your game' : ''}${x.last ? `, just after ${foe} played ${x.last.san}` : ''}.`); board.arrows(c1 ? c1.arrows : see.arrows);
       panel.dataset.on = mode;
@@ -604,7 +604,7 @@ function openLesson(id, back = false) {
   const i = IDEAS[id], y = scrollY, order = Object.keys(IDEAS).filter(k => IDEAS[k].fen), next = order[order.indexOf(id) + 1]; reading = { id };
   const shut = () => { reading = null; if (back) { show(drill.st); scrollTo(0, y); } else if (newer) { paint(); fresh(); } else { enter(); paint(); scrollTo(0, y); } };
   const board = new Board({ flip: i.fen.includes(' b ') }), cap_ = h('p.cap', { role: 'status' }), now = h('span.now', { role: 'status' }); let at = 0;
-  const prev = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), 'Back'), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, 'Next', icon('next'));
+  const prev = h('button.second', { type: 'button', onclick: () => { at--; draw(); } }, icon('back'), h('span.t', {}, 'Back')), fwd = h('button.second', { type: 'button', onclick: () => { at++; draw(); } }, h('span.t', {}, 'Next'), icon('next'));
   const draw = () => {
     const c = new Chess(i.fen); let m = null; for (const [san] of i.steps.slice(0, at)) m = c.move(san);
     const [, text, tag] = i.steps[at - 1] || [null, i.start];

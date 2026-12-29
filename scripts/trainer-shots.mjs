@@ -36,15 +36,18 @@ function buttons() {
   for (const e of document.querySelectorAll('button, a.main, summary, select')) {
     if (e.matches('.sq, .table, .promo *') || !e.checkVisibility()) continue;
     const b = e.getBoundingClientRect(); if (!b.width) continue;
-    const range = document.createRange(); range.selectNodeContents(e); let l = Infinity, r = -Infinity, t = Infinity, m = -Infinity;
-    for (const q of [...range.getClientRects()]) if (q.width > 1 && q.height > 1 && q.width < b.width - .5) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); m = Math.max(m, q.bottom); }
+    const bar = !!e.closest('.tabs') && getComputedStyle(e.closest('.tabs')).position === 'fixed', texts = [], walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    // Words that wait unseen beside a folded menu, and names cut short with dots on purpose, are not spilling over.
+    while (walk.nextNode()) { const p = walk.currentNode.parentElement; if (walk.currentNode.data.trim() && getComputedStyle(p.closest('.l') ?? p).opacity !== '0' && (!p.closest('.t') || p.closest('.t').offsetWidth > 1) && getComputedStyle(p).textOverflow !== 'ellipsis') { const q = document.createRange(); q.selectNodeContents(walk.currentNode); texts.push(...q.getClientRects()); } }
+    let l = Infinity, r = -Infinity, t = Infinity, m = -Infinity;
+    for (const q of [...texts, ...[...e.querySelectorAll(':scope > svg, :scope > .badge')].map((n) => n.getBoundingClientRect())]) if (q.width > 1) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); m = Math.max(m, q.bottom); }
     const filled = e.matches('.main, .second, .danger.solid, .seg button, .item'), a = getComputedStyle(e, '::after'), n = (v) => (a.content !== 'none' && a.position === 'absolute' ? Math.max(0, -parseFloat(v) || 0) : 0);
     const tap = { l: b.left - n(a.left), r: b.right + n(a.right), t: b.top - n(a.top), b: b.bottom + n(a.bottom) }, line = parseFloat(getComputedStyle(e).lineHeight), up = (b.height - Math.max(line, 0)) / 2, faults = [];
     const side = Math.min(l - b.left, b.right - r), sideMost = Math.max(l - b.left, b.right - r);
     if (tap.r - tap.l < 44 || tap.b - tap.t < 44) faults.push('small under a finger'); if (l < b.left || r > b.right || t < b.top - .5 || m > b.bottom + .5) faults.push('label spills over');
     if (e.matches('.main, .second, .danger.solid, .seg button') && sideMost < up * 1.5) faults.push('tight at the sides');
-    for (const o of taps) if (Math.min(o.r, tap.r) - Math.max(o.l, tap.l) > .6 && Math.min(o.b, tap.b) - Math.max(o.t, tap.t) > .6) faults.push('overlaps ' + o.label);
-    const label = (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40); taps.push({ ...tap, label });
+    for (const o of taps) if (o.bar === bar && Math.min(o.r, tap.r) - Math.max(o.l, tap.l) > .6 && Math.min(o.b, tap.b) - Math.max(o.t, tap.t) > .6) faults.push('overlaps ' + o.label);
+    const label = (e.getAttribute('aria-label') || e.textContent).trim().slice(0, 40); taps.push({ ...tap, label, bar });
     out.push({ kind: e.className.split(' ')[0] || e.parentElement.className.split(' ')[0] || e.tagName, label, filled, w: r1(b.width), h: r1(b.height), tap: [r1(tap.r - tap.l), r1(tap.b - tap.t)], side: [r1(l - b.left), r1(b.right - r)], up: r1(up), faults });
   }
   return out;
@@ -79,6 +82,10 @@ async function draw(name, type, device, scheme, part) {
   await press('Give me a hint'); await page.waitForTimeout(700); await shot('hint');
   await press('Show me'); await page.waitForTimeout(60); await hold(420); await shot('answer-moving'); await play(); await page.waitForTimeout(1500); await shot('answer'); await shot('answer-full', true);
   await press('Show on the board: What is loose?'); await page.waitForTimeout(900); await shot('answer-loose'); await page.evaluate(() => scrollTo(0, 900)); await page.waitForTimeout(300); await shot('answer-reading');
+  for (const [w, t] of name === 'desk' ? [[1440, 789], [1440, 900], [1280, 680], [820, 1180], [1920, 1000]] : [[375, 667], [375, 553]]) {
+    const was = page.viewportSize(); await page.setViewportSize({ width: w, height: t }); await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(500); await shot(`answer-${w}x${t}`);
+    while (await page.getByRole('button', { name: 'Back', exact: true }).isEnabled()) await press('Back'); await page.waitForTimeout(300); await shot(`start-${w}x${t}`); await press('Next'); await page.setViewportSize(was);
+  }
   await press('Open this lesson'); await page.waitForTimeout(1000); await shot('lesson-in-drill'); await press('Next'); await page.waitForTimeout(800); await shot('lesson-step'); await page.locator('.quit').click(); await page.waitForTimeout(500); await shot('back-in-drill');
   await press('Your game'); await press('Next'); await page.waitForTimeout(400); await press('Next'); await press('Back'); await page.waitForTimeout(600); await shot('answer-game'); await shot('answer-game-full', true);
   // A move by hand: the best one, then the verdict.
