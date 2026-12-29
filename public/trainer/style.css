@@ -138,14 +138,16 @@ progress::-webkit-progress-bar { background: var(--rule); } progress::-webkit-pr
 .board { position: relative; width: 100%; aspect-ratio: 1; container-type: inline-size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; box-shadow: 0 0 0 1px rgba(3, 10, 7, .6), 0 24px 44px -22px rgba(3, 10, 7, .95); }
 .board.live { touch-action: none; }
 .sq { position: absolute; width: 12.5%; height: 12.5%; padding: 0; border: 0; border-radius: 0; touch-action: inherit; } .sq { transition: background-color .16s ease; } .sq.good, .sq.bad, .sq.hint { transition: background-color .26s ease .08s; }
-.sq.lt { background: var(--lt); color: #4c6b30; } .sq.dk { background: var(--dk); color: #fdfdf2; }
+.sq.lt { background: var(--lt); color: #3a5522; } .sq.dk { background: var(--dk); color: #fffff6; }
 .sq.lt.last { background: #f0e69c; } .sq.dk.last { background: #bfc158; }
 .sq.lt.hint { background: #f0c868; } .sq.dk.hint { background: #dcab3f; } .sq.lt.good { background: #b5de8e; } .sq.dk.good { background: #97cc6c; } .sq.lt.bad { background: #efa493; } .sq.dk.bad { background: #dd7f6b; }
 .sq.lt.sel { background: #efd873; } .sq.dk.sel { background: #d6bd4c; }
 .sq:focus-visible { outline: 4px solid #13201a; outline-offset: -4px; z-index: 1; }
 .sq.go::after { content: ''; position: absolute; left: 35.5%; top: 35.5%; width: 29%; height: 29%; border-radius: 50%; background: rgba(20, 30, 10, .24); }
 .sq.hit::after { content: ''; position: absolute; inset: 4%; border-radius: 50%; border: 4px solid rgba(20, 30, 10, .26); }
-.rk, .fl { position: absolute; font-size: 9px; font-size: clamp(7px, 2.05cqw, 11px); font-weight: 620; line-height: 1; opacity: .86; } .rk { left: .7cqw; top: .7cqw; } .fl { right: .5cqw; bottom: .5cqw; }
+.rk, .fl { position: absolute; font-size: 11px; font-size: clamp(11px, 2.9cqw, 14px); font-weight: 700; line-height: 1; } .rk { left: 2px; top: 1px; } .fl { right: 2px; bottom: 1px; }
+/* The letters and numbers stay readable on every square: dark ink on a marked green square, where ivory would fade. */
+.sq.dk.last, .sq.dk.hint, .sq.dk.good, .sq.dk.bad, .sq.dk.sel { color: #1f3310; }
 .layer { position: absolute; z-index: 1; inset: 0; pointer-events: none; }
 .layer .pc { width: 12.5%; height: 12.5%; filter: drop-shadow(0 1px 1px rgba(20, 30, 10, .3)); }
 .air { position: absolute; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
