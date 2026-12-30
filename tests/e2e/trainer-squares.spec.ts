@@ -64,7 +64,7 @@ test('squares can be practised without the alarm, and the link keeps the choices
   await page.getByRole('button', { name: 'Drills', exact: true }).click();
   await page.getByRole('button', { name: 'Practise squares' }).click();
   await page.locator('[data-sq=g6]').click(); await expect(page.getByText('g6: column g, row 6.')).toBeVisible();
-  await page.getByText('Name it', { exact: true }).click(); await page.getByText('5', { exact: true }).click(); await page.getByText('Black', { exact: true }).click();
+  for (const name of ['Name it', '5', 'Black']) await page.getByRole('radio', { name, exact: true }).check();
   await page.getByRole('button', { name: 'Copy the alarm link' }).click();
   await expect(page.locator('#alarmlink')).toHaveValue(/\/trainer\/\?alarm=5&ask=name&side=b$/);
   await page.getByRole('button', { name: 'Start', exact: true }).click();

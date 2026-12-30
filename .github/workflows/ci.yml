@@ -57,10 +57,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium webkit --with-deps
-      - run: npx playwright test tests/e2e/trainer
+      - run: npx playwright test tests/e2e/trainer${{ inputs.only == 'squares' && '-squares' || '' }}
         env:
           PREVIEW: '1'
       - run: node scripts/trainer-shots.mjs
+        if: ${{ !cancelled() }}
         env:
           PRINT: '1'
           ONLY: ${{ inputs.only }}

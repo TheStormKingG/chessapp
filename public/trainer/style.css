@@ -266,7 +266,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: var(--r3); pa
   .squares:not(.lesson) .board { width: min(100%, max(240px, calc(100vh - 326px))); width: min(100%, max(240px, calc(100svh - 326px - var(--up) - var(--down)))); margin: 0 auto; }
   .squares.lesson .cap { min-height: 0; }
 }
-@media (max-width: 819px) and (max-height: 640px) { .squares:not(.lesson) .ask { min-height: 40px; font-size: 25px; } .squares .track { margin-bottom: 8px; } .squares:not(.lesson) .board { width: min(100%, max(240px, calc(100vh - 292px))); width: min(100%, max(240px, calc(100svh - 292px - var(--up) - var(--down)))); } }
+@media (max-width: 819px) and (max-height: 640px) { .squares:not(.lesson) .ask { min-height: 40px; font-size: 25px; } .squares .track { margin-bottom: 8px; } .squares:not(.lesson) .board { width: min(100%, max(240px, calc(100vh - 308px))); width: min(100%, max(240px, calc(100svh - 308px - var(--up) - var(--down)))); } }
 /* The choices: one picked out of a few. */
 .set { display: grid; gap: 18px; } .opts { min-width: 0; margin: 0; padding: 0; border: 0; } .opts legend { padding: 0 0 8px; font-size: 15px; color: var(--soft); }
 .opts div { display: flex; padding: 3px; border-radius: var(--r2); background: var(--well); box-shadow: 0 0 0 1px var(--rule) inset; } .opts label { position: relative; flex: 1; cursor: pointer; }
