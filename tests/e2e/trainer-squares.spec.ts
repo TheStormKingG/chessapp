@@ -70,7 +70,7 @@ test('squares can be practised without the alarm, and the link keeps the choices
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   for (let i = 0; i < 5; i++) {
     await expect(head(page)).toHaveText('Name this square');
-    if (i % 2) await answer(page); else { const s = (await lit(page))!; await page.keyboard.press(s[0]); await page.keyboard.press(s[1]); await expect(head(page)).toHaveText(`Yes, ${s}`); }
+    if (i % 2) await answer(page); else { const s = (await lit(page))!; await page.keyboard.type(s); await expect(head(page)).toHaveText(`Yes, ${s}`); }
   }
   await expect(head(page)).toHaveText('All done');
   expect(await page.evaluate(() => (window as unknown as Sound).sounds.length)).toBe(0);
