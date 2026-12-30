@@ -1,7 +1,7 @@
 // Pull down at the top of any screen to bring in the newest version of the app.
 // It never starts on a board you can still move on, in a text box, or further down the page.
 const GO = 60, MOST = 84, REST = 52;
-const NOT_HERE = '.board.live, .promo, input, textarea, select, dialog';
+const NOT_HERE = '.board.live, .promo, .alarm, .wake, input, textarea, select, dialog';
 
 // load() either reloads the page, or answers with a sentence that says why it could not.
 export function watchPull(load) {

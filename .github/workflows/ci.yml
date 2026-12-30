@@ -31,6 +31,10 @@ on:
         description: Only draw the trainer's screens (WebKit and Chromium), without the checks
         type: boolean
         default: false
+      only:
+        description: Draw one part only (phone, desk, film or squares). Empty draws all
+        type: string
+        default: ''
 
 # A force-push supersedes the run it replaces. Per-ref, so two branches never
 # cancel each other.
@@ -59,6 +63,7 @@ jobs:
       - run: node scripts/trainer-shots.mjs
         env:
           PRINT: '1'
+          ONLY: ${{ inputs.only }}
   check:
     if: ${{ !inputs.trainer_shots }}
     runs-on: ubuntu-latest

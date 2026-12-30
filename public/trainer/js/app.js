@@ -12,6 +12,8 @@ import { IDEAS, GROUPS, QUESTIONS } from './ideas.js';
 import { watchPull } from './pull.js';
 import { standingOf, choose, todays, sizeOf, cleanFocus } from './progress.js';
 import { Bank, reason, report } from './drills.js';
+import { Squares } from './squares.js';
+import { readAlarm } from './round.js';
 
 const store = new Store(), D = () => store.d;
 const root = document.getElementById('app');
@@ -77,6 +79,7 @@ const ICON = {
   drills: ['M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 1 0 0-17', 'M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8', 'M12 11.9v.2'],
   lessons: ['M12 7v13', 'M12 7C10 5 7 4.5 3.5 4.7v13C7 17.5 10 18 12 20', 'M12 7c2-2 5-2.5 8.5-2.3v13C17 17.5 14 18 12 20'],
   fold: ['M4 5h16v14H4z', 'M9.5 5v14'],
+  bell: ['M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z', 'M10.3 20.6a2 2 0 0 0 3.4 0'],
   back: ['M14.5 6 8.5 12l6 6'], next: ['M9.5 6l6 6-6 6'], eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12', 'M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 1 0 0-5.6'], good: ['M5 12.8 9.8 17.5 19 7'], bad: ['M7 7l10 10', 'M17 7 7 17'],
 };
 function icon(name) {
@@ -365,11 +368,17 @@ function drillsPage() {
         marks(done, size), h('p.lead', {}, over ? `${right_(done)} of ${done.length} right first time. They change again tomorrow, from how today went.` : done.length ? 'The next one depends on how you did on the last few.' : mix()),
         btn(over ? 'Do one more' : done.length ? 'Go on' : 'Start', () => practise(root.querySelector('.table .mini')), over ? 'second' : 'main'))),
     h('div.side', {},
+      squaresCard(),
       f?.note && h('section.note', {}, h('h2', {}, `My note, ${dayName(f.at)}`), h('p', {}, f.note)),
       h('section.lead_', {}, h('h2', {}, 'How you are doing'), h('p.quiet', {}, judged ? 'Counted only from positions you had never seen before. A full dot is right first time, a half dot is right with help, and an empty one is a miss.' : 'Nothing to judge yet. After about a week of drills this page shows what needs work, what is improving and what is holding up.')),
       groups.map(g => h('section.group.' + g.key, {}, h('h2', {}, g.title), h('ul.ideas', {}, g.items.map(i => h('li', {}, h('button', { type: 'button', onclick: () => openLesson(i.id), 'aria-label': `Open the lesson on ${i.name}` }, h('b', {}, i.name), i.tag && h('span.tag' + (i.trend === 'up' ? '.ok' : i.trend === 'down' ? '.low' : ''), {}, i.tag), i.dots.length > 0 && h('span.dots', { 'aria-hidden': 'true' }, i.dots.map(v => h('i' + (v === 2 ? '.yes' : v === 1 ? '.half' : '.no')))), h('span.how_', {}, i.text))))))),
       h('p.small', {}, 'Drills cover ideas that have a clear right answer. Slower ideas, like pawn play or making a plan, you practise on your own losses, under Mistakes.')));
 }
+// Naming the squares, and the alarm made from it.
+const squares = new Squares({ h, btn, icon, root, copied: toast, get page() { return location.origin + location.pathname; }, ended: () => history.replaceState(null, '', location.pathname),
+  shut: () => { reading = null; tab = 'drills'; if (newer) { paint(); fresh(); return; } enter(); paint(); scrollTo(0, 0); } });
+function openSquares(at) { reading = { squares: true }; squares.home(); if (at) document.getElementById(at)?.scrollIntoView?.(); }
+const squaresCard = () => h('section.sqcard', {}, h('h2', {}, 'Know every square'), h('p', {}, 'Find e4 on a board with no letters, or name the square that lights up. It can also be your morning alarm.'), h('div.btns', {}, btn('Practise squares', () => openSquares(), 'second'), btn('Set the alarm', () => openSquares('alarm'), 'link')));
 let bankFailed = false;
 async function loadBank() {
   try { const res = await fetch('bank-2.json'); if (!res.ok) throw new Error('bank'); bank = new Bank(await res.json()); if (held) { const p = held; held = null; back_(p); } } catch { bankFailed = true; }
@@ -622,15 +631,20 @@ function openLesson(id, back = false) {
 
 // ---------- start ----------
 addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (squares.ringing) { squares.noise.again(); squares.noise.awake(); return; } if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
 addEventListener('online', () => cloudSync());
-export const ui = { get drill() { return drill; }, get bank() { return bank; }, nextDrill, practise, store, live, cloud, setTab: t => { tab = t; paint(); } };
-const note = comeBack(); enter(); paint(); loadBank(); sync(); if (note) toast(note);
-(async () => {
-  const back = await cloud.finish();
-  if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
-  await cloud.look(); if (cloud.on) { if (!drill) paint(); await cloudSync(); }
-})();
+export const ui = { squares, get drill() { return drill; }, get bank() { return bank; }, nextDrill, practise, store, live, cloud, setTab: t => { tab = t; paint(); } };
+function begin() {
+  const note = comeBack(); enter(); paint(); loadBank(); sync(); if (note) toast(note);
+  (async () => {
+    const back = await cloud.finish();
+    if (back === 'failed') toast('Google sign-in did not finish. Try it again.');
+    await cloud.look(); if (cloud.on) { if (!drill) paint(); await cloudSync(); }
+  })();
+}
+// The alarm link opens the drill and nothing else. The rest of the app starts once the noise is off.
+const wake = readAlarm(location.search);
+if (wake) { reading = { squares: true }; squares.alarm(wake, () => { reading = null; begin(); }); } else begin();
 // Pulling down asks the site for a new version, waits until it is saved here, then reloads into it.
 async function newest() {
   if (navigator.onLine === false) return NO_SIGNAL;

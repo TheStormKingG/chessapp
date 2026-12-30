@@ -250,6 +250,44 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: var(--r3); pa
   .table:is(button):hover { transform: translateY(-2px); } .link:hover { text-decoration-color: currentColor; }
 }
 
+/* ---------- squares: the drill and the alarm ---------- */
+.empty .rk, .empty .fl { opacity: 0; } .empty.told .rk, .empty.told .fl { opacity: 1; } .empty .sq { cursor: default; } .empty.find .sq { cursor: pointer; }
+.sq.lt.line { background: #f4ecb9; } .sq.dk.line { background: #a5b35f; color: #1f3310; }
+.nm { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; font-size: clamp(14px, 5cqw, 27px); font-weight: 680; color: #13201a; }
+.squares .track { margin: 0 16px 14px; } .squares .track .fill { background: var(--gold); transition: transform .3s var(--out); }
+.from { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding-top: 6px; font-size: 15px; color: var(--soft); } .from img { width: 26px; height: 26px; }
+.squares:not(.lesson) .ask { min-height: 54px; font-size: 32px; } .squares:not(.lesson) .panel { gap: 14px; } .squares:not(.lesson) .panel p { font-size: 16px; line-height: 1.4; } .squares:not(.lesson) .panel p.quiet { text-align: center; font-size: 17px; }
+.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; } .keys > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.key { position: relative; min-width: 0; min-height: 52px; padding: 0; border: 0; border-radius: var(--r2); background: var(--raise2); box-shadow: 0 0 0 1px var(--edge) inset; font-size: 20px; font-weight: 600; transition: transform .12s var(--out), background-color .15s ease; } .key::after { content: ''; position: absolute; inset: -3px; }
+.key:active { transform: scale(.95); } .key[aria-pressed=true] { background: var(--ivory); color: var(--ink); }
+.ringing { display: flex; align-items: center; gap: 7px; min-height: 44px; padding-left: 8px; color: var(--lit); } .ringing .icon { width: 21px; height: 21px; }
+@media (max-width: 819px) {
+  .squares:not(.lesson) { padding-bottom: calc(14px + var(--down)); } .squares:not(.lesson) .pcol { padding: 12px 12px 0; }
+  .squares:not(.lesson) .board { width: min(100%, max(240px, calc(100vh - 326px))); width: min(100%, max(240px, calc(100svh - 326px - var(--up) - var(--down)))); margin: 0 auto; }
+  .squares.lesson .cap { min-height: 0; }
+}
+@media (max-width: 819px) and (max-height: 640px) { .squares:not(.lesson) .ask { min-height: 40px; font-size: 25px; } .squares .track { margin-bottom: 8px; } .squares:not(.lesson) .board { width: min(100%, max(240px, calc(100vh - 292px))); width: min(100%, max(240px, calc(100svh - 292px - var(--up) - var(--down)))); } }
+/* The choices: one picked out of a few. */
+.set { display: grid; gap: 18px; } .opts { min-width: 0; margin: 0; padding: 0; border: 0; } .opts legend { padding: 0 0 8px; font-size: 15px; color: var(--soft); }
+.opts div { display: flex; padding: 3px; border-radius: var(--r2); background: var(--well); box-shadow: 0 0 0 1px var(--rule) inset; } .opts label { position: relative; flex: 1; cursor: pointer; }
+.opts input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .opts span { display: grid; place-items: center; min-height: 44px; border-radius: 9px; color: var(--soft); font-weight: 580; transition: background-color .2s ease, color .2s ease; }
+.opts input:checked + span { background: var(--ivory); color: var(--ink); } .opts input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 3px; }
+.squares .why .btns { margin-top: 16px; } .squares #alarm { scroll-margin-top: 16px; } .squares .why h2 .i-bell { color: var(--gold); } #alarmlink { width: 100%; margin-top: 12px; }
+.setup { display: grid; gap: 14px; margin: 18px 0 0; padding: 0; list-style: none; counter-reset: s; } .setup li { display: flex; gap: 14px; align-items: baseline; counter-increment: s; color: #d5dccb; } .setup li::before { content: counter(s); flex: none; width: 1ch; color: var(--gold); font: 430 19px/1 var(--head); } .setup b { color: var(--ivory); font-weight: 620; }
+.squares .panel section > h2 + p { margin-top: 7px; color: #d5dccb; }
+.sqcard .btns { margin-top: 14px; gap: 8px 22px; }
+/* The first and the last screen of the alarm. */
+.wake { display: flex; flex-direction: column; justify-content: space-between; gap: 40px; min-height: 100vh; min-height: 100svh; max-width: 520px; margin: 0 auto; padding: calc(17vh + var(--up)) 20px calc(34px + var(--down)); text-align: center; cursor: pointer; } .wake.over { cursor: auto; }
+.wake > div { display: grid; gap: 14px; justify-items: center; } .wake h1 { font-size: clamp(76px, 23vw, 118px); line-height: 1; letter-spacing: -.03em; } .wake.over h1 { font-size: clamp(38px, 10.5vw, 50px); line-height: 1.06; letter-spacing: -.014em; outline: 0; } .wake .lead { font-size: 20px; } .wake .main { min-height: 72px; font-size: 21px; } .wake.over .main { min-height: 56px; font-size: 17px; }
+.tick .icon { width: 64px; height: 64px; padding: 15px; border-radius: 50%; stroke-width: 2.4; color: var(--ink); background: var(--good); }
+@media (min-width: 820px) {
+  .squares .track { margin: 0 0 18px; } .squares:not(.lesson) .ask { min-height: 48px; font-size: 42px; } .squares .bcol { width: max(280px, min(560px, calc(100vh - 250px), calc(100vw - 412px))); } .squares:not(.lesson) .pcol { max-width: 420px; padding-top: 4px; } .squares:not(.lesson) .panel p.quiet { text-align: left; }
+  .set .main { width: auto; justify-self: start; padding: 14px 40px; } .squares .cap { min-height: 0; border: 0; } .wake .main { width: auto; min-width: 300px; } .ringing { padding-left: 0; }
+}
+@media (hover: hover) and (pointer: fine) { .key:hover:not([aria-pressed=true]) { background: #2a4a38; } .opts label:hover input:not(:checked) + span { color: var(--ivory); } }
+@media (prefers-reduced-motion: no-preference) { .ringing .icon { transform-origin: 50% 12%; animation: swing 1.2s ease-in-out infinite; } .tick .icon { animation: pop .3s var(--out) both; } .wake > div { animation: rise .44s var(--out) both; } }
+@keyframes swing { 0%, 60%, 100% { transform: none; } 10%, 30%, 50% { transform: rotate(13deg); } 20%, 40% { transform: rotate(-13deg); } }
+
 /* ---------- movement: short, and only where something changed ---------- */
 @media (prefers-reduced-motion: no-preference) {
   .enter .hero > *, .enter .say > *, .enter .side > *, .enter .settings section, .enter .settings h1, .welcome.enter > * { animation: rise .44s var(--out) both; animation-delay: calc(var(--n, 0) * 36ms + var(--age, 0ms)); }

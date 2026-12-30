@@ -120,7 +120,24 @@ async function draw(name, type, device, scheme, part) {
     await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('[data-k=lessons]').click()); }); await page.waitForTimeout(60); await hold(90); await shot('slide-moving'); await play();
   }
   }
-  if (part !== 'main') {
+  if (part === 'squares') {
+    // The square drill and the alarm, at the sizes a phone's browser leaves once its bars are drawn.
+    const settle = (ms = 700) => page.waitForTimeout(ms), sizes = name === 'desk' ? [[1440, 800], [1280, 640], [820, 1180]] : [[390, 664], [375, 553], [430, 932]];
+    const right = async (yes = true) => { const t = await page.locator('h1').textContent(), find = t.startsWith('Find'), q = find ? t.slice(5) : await page.locator('.sq.hint').getAttribute('data-sq'), a = yes ? q : q[0] === 'c' ? 'f6' : 'c5'; if (find) await page.locator(`[data-sq=${a}]`).click(); else { await press(`Column ${a[0]}`); await press(`Row ${a[1]}`); } };
+    for (const [w, t] of sizes) {
+      const at = `${w}x${t}`; await page.setViewportSize({ width: w, height: t }); await page.goto(origin + '?alarm=4&side=both'); await settle(); await shot(`wake-${at}`);
+      console.log('SOUND', name, at, 'asks for a tap first:', await page.locator('.wake').count() > 0);
+      if (await page.locator('.wake').count()) await press('Start'); await settle(); await shot(`find-${at}`); await right(false); await settle(); await shot(`find-wrong-${at}`);
+      await press('Go on'); await settle(); await shot(`name-${at}`); await press('Column d'); await settle(300); await shot(`name-half-${at}`); await right(false); await settle(); await shot(`name-wrong-${at}`);
+      console.log('SOUND', name, at, 'playing in the drill:', await page.evaluate(async () => { const { ui } = await import('/js/app.js'); return ui.squares.ringing && !ui.squares.noise.a.paused && ui.squares.noise.a.currentTime; }));
+      await press('Go on'); await settle(300); await right(); await settle(200); await shot(`right-${at}`); await settle(900); await right(); await settle(1100); await shot(`turn-${at}`); await press('Go on'); await settle(); await shot(`black-${at}`);
+      await right(false); await settle(); await shot(`black-wrong-${at}`); await press('Go on'); await settle(300); await right(); await settle(1100); await right(); await settle(1300); await shot(`over-${at}`);
+    }
+    await page.goto(origin); await put([]); await page.reload(); await settle(1500); await page.setViewportSize(name === 'desk' ? { width: 1440, height: 800 } : { width: 390, height: 844 });
+    await press('Drills'); await settle(1200); await shot('squares-card-full', true); await press('Practise squares'); await settle(); await shot('squares-home'); await shot('squares-home-full', true);
+    await page.setViewportSize(name === 'desk' ? { width: 1024, height: 768 } : { width: 375, height: 667 }); await settle(300); await shot('squares-home-small-full', true);
+  }
+  if (part === 'drills') {
   // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
   const clean = newest.map((d) => [d.id, Date.now() - 3600000, 2]), bank = JSON.parse(readFileSync(join(ROOT, 'bank-2.json'), 'utf8')).drills;
   const settle = async (ms = 1100) => { await page.waitForTimeout(ms); };
@@ -169,6 +186,7 @@ async function film() {
 }
 const only = process.env.ONLY, jobs = [];
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
+if (!only || only === 'squares') { jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 390, height: 664 } }, 'dark', 'squares'), draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', 'squares')); }
 if (!only || only === 'desk') for (const part of ['main', 'drills']) jobs.push(draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', part));
 await Promise.all(jobs);
 if (!only || only === 'film') await film();
