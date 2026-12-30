@@ -49,7 +49,7 @@ export class Squares {
       h('h1.ask', { tabindex: '-1' }, 'Know every square by name'),
       h('div.dcols', {}, h('div.bcol', {}, b.el, h('div.view', {}, cap)), h('div.pcol', {}, h('div.panel', {},
         h('p', {}, "Every chess move is written with these names. The letter is the column, a to h from White's left. The number is the row, 1 to 8 from White's side."),
-        h('section.set', {}, choose('ask', 'Drill', ASK), choose('side', 'You sit on the side of', SIDE), choose('need', 'Right answers to finish', NEED.map(n => [n, String(n)])), btn('Start', () => this.play(o), 'main')),
+        h('section.set', {}, choose('ask', 'Drill', ASK), choose('side', 'Board seen from the side of', SIDE), choose('need', 'Right answers to finish', NEED.map(n => [n, String(n)])), btn('Start', () => this.play(o), 'main')),
         h('section.why', { id: 'alarm' }, h('h2', {}, icon('bell'), 'Use it as your morning alarm'),
           h('p', {}, 'Your iPhone alarm wakes you. When you stop it, this drill opens. One tap starts a new noise, and only your right answers end it.'),
           h('div.btns', {}, btn('Copy the alarm link', copy, 'second'), btn('Try it now, with sound', () => { this.alarm(o, () => this.home(), true); }, 'second')),
@@ -61,7 +61,7 @@ export class Squares {
             step('Press ', B('Copy the alarm link'), ' above.'),
             step('Open the ', B('Shortcuts'), ' app and add an automation. On iOS 26 or older: tap ', B('Automation'), ', then the plus sign. On iOS 27: make a new shortcut, tap ', B('Edit'), ', then ', B('Automation'), '.'),
             step('Choose ', B('Alarm'), ', then ', B('Is Stopped'), ', then your alarm.'),
-            step('Set it to run without asking. The choice is called ', B('Run Immediately'), ' on most versions.'),
+            step('Choose ', B('Run Immediately'), ', or turn off any setting that asks before it runs.'),
             step('Add the action ', B('Set Volume'), ' and put it at 80%.'),
             step('Add the action ', B('Open URLs'), ' and paste the link.'),
             step('On iOS 27 only: tap the information sign, then ', B('Privacy'), ', and turn on ', B('Allow Running When Locked'), '.'),
@@ -73,7 +73,7 @@ export class Squares {
   // `tapped`: he pressed a button to get here, so the sound may start at once.
   async alarm(o, after, tapped = false) {
     const { h, btn } = this; this.after = after;
-    const time = h('h1', {}), now = () => { time.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); if (time.isConnected) setTimeout(now, 5000); };
+    const time = h('h1', {}), now = () => { const [t, half] = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).split(/\s/); time.replaceChildren(t, h('small', {}, half)); if (time.isConnected) setTimeout(now, 5000); };
     const begin = async () => { if (begin.done) return; begin.done = true; this.noise.start('Chess alarm'); this.play(o, true); };
     if (tapped) return begin();
     this.draw(h('main.wake', { onclick: begin }, h('div', {}, time, h('p.lead', {}, `${o.need} right answers stop the noise.`)), h('div', {}, btn('Start', begin, 'main'), h('p.small', {}, 'If you hear nothing after you press Start, turn the volume up.'))));
@@ -99,9 +99,11 @@ export class Squares {
       for (const [x, e] of Object.entries(keys)) e.setAttribute('aria-pressed', String(x === typed.l || x === typed.n));
       if (typed.l && typed.n) answer(typed.l + typed.n);
     };
-    const show = () => {
-      const q = r.q; open = true; typed = {}; for (const e of Object.values(keys)) e.setAttribute('aria-pressed', 'false');
+    const seat = q => {
       if (!b || b.flip !== q.flip) { b = emptyBoard(q.flip, s => { if (open && r.q.kind === 'find') answer(s); }); b.flip = q.flip; from.replaceChildren(h('img', { src: `pieces/${q.flip ? 'b' : 'w'}k.svg`, alt: '', width: '26', height: '26' }), `${q.flip ? 'Black' : 'White'}'s side is at the bottom`); bcol.replaceChildren(b.el, from); }
+    };
+    const show = () => {
+      const q = r.q; open = true; typed = {}; for (const e of Object.values(keys)) e.setAttribute('aria-pressed', 'false'); seat(q);
       b.wipe(); b.el.classList.toggle('find', q.kind === 'find');
       if (q.kind === 'find') { say(`Find ${q.sq}`); panel.replaceChildren(h('p.quiet', {}, `Tap the square ${q.sq} on the board.`)); }
       else { say('Name this square'); b.mark(q.sq, 'hint'); panel.replaceChildren(pad); }
@@ -110,7 +112,7 @@ export class Squares {
     const go = () => {
       if (r.over) return end();
       r.next(); if (!r.q.turned) return show();
-      open = false; say('Now from the other side'); panel.replaceChildren(h('p', {}, "Black's side is at the bottom now, so the letters run h to a from left to right."), btn('Go on', show, 'main')); panel.lastChild.focus({ preventScroll: true });
+      open = false; seat(r.q); b.el.classList.add('told'); say('Now from the other side'); panel.replaceChildren(h('p', {}, "Black's side is at the bottom now, so the letters run h to a. They hide when you go on."), btn('Go on', show, 'main')); panel.lastChild.focus({ preventScroll: true });
     };
     const answer = s => {
       open = false; const q = r.q, ok = r.answer(s); far();
@@ -129,9 +131,12 @@ export class Squares {
       if (alarm) this.ended?.();
       this.root.querySelector('h1').focus({ preventScroll: true });
     };
-    const page = h('main.drill.squares' + (alarm ? '.alarm' : ''), { onclick: () => { if (alarm) this.noise.again(); }, onkeydown: e => { if (!e.metaKey && !e.ctrlKey && !e.altKey && keys[e.key.toLowerCase()]) press(e.key.toLowerCase()); } },
+    const page = h('main.drill.squares' + (alarm ? '.alarm' : ''), { onclick: () => { if (alarm) this.noise.again(); } },
       h('header.dtop', {}, alarm ? h('span.ringing', {}, icon('bell'), 'Alarm on') : h('button.quit', { type: 'button', onclick: () => this.home() }, icon('back'), 'Close'), count), h('span.track', { 'aria-hidden': 'true' }, fill),
       ask, h('div.dcols', {}, bcol, h('div.pcol', {}, panel)));
+    // On a computer he can type the name.
+    const type = e => { if (this.round !== r) return document.removeEventListener('keydown', type); if (!e.metaKey && !e.ctrlKey && !e.altKey && keys[e.key.toLowerCase()]) press(e.key.toLowerCase()); };
+    document.addEventListener('keydown', type);
     this.draw(page); go(); ask.focus({ preventScroll: true });
   }
 }
