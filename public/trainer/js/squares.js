@@ -1,16 +1,16 @@
-// Find the square and name the square: as practice, and as a morning alarm that sounds until enough answers are right.
-import { FILES, ALL, NEED, USUAL, Round, clean, alarmLink, where } from './round.js';
+// Find the square and name the square: as practice, and as a morning alarm that sounds until enough answers are right (off for now, see round.js).
+import { ALARM, FILES, ALL, NEED, USUAL, Round, clean, alarmLink, where } from './round.js';
 import { Noise } from './noise.js';
 const KEEP = 'chesstrainer.squares';
 const ASK = [['both', 'Both'], ['find', 'Find it'], ['name', 'Name it']], SIDE = [['w', 'White'], ['b', 'Black'], ['both', 'Both']];
 
 // An empty board. Its letters and numbers stay hidden until `el` has the class `told`.
-function emptyBoard(flip, onTap) {
+export function emptyBoard(flip, onTap, named = false) {
   const el = document.createElement('div'), sq = {}; el.className = 'board empty'; el.setAttribute('role', 'group'); el.setAttribute('aria-label', 'Empty chess board');
   for (let r = 0; r < 8; r++) for (let f = 0; f < 8; f++) {
     const name = FILES[flip ? 7 - f : f] + (flip ? r + 1 : 8 - r), b = document.createElement('button');
     b.type = 'button'; b.dataset.sq = name; b.className = 'sq ' + ((r + f) % 2 ? 'dk' : 'lt'); b.style.left = f * 12.5 + '%'; b.style.top = r * 12.5 + '%'; b.tabIndex = r === 7 && f === 0 ? 0 : -1;
-    b.setAttribute('aria-label', `Column ${f + 1} from the left, row ${8 - r} from the bottom`);
+    b.setAttribute('aria-label', named ? name : `Column ${f + 1} from the left, row ${8 - r} from the bottom`);
     for (const [c, t, on] of [['rk', name[1], f === 0], ['fl', name[0], r === 7]]) if (on) { const s = document.createElement('span'); s.className = c; s.textContent = t; s.setAttribute('aria-hidden', 'true'); b.append(s); }
     sq[name] = b; el.append(b);
   }
@@ -25,6 +25,7 @@ function emptyBoard(flip, onTap) {
 }
 
 export class Squares {
+  // finished(o, round, ms) hears about each round without the alarm and draws what comes after it. weak() lists the squares he misses.
   // h, btn and icon draw; root is where; page is the address the alarm link opens; shut goes back to the app; copied shows a short message.
   constructor(o) { Object.assign(this, o); this.noise = new Noise(); this.round = null; }
   get ringing() { return this.noise.on; }
@@ -50,7 +51,7 @@ export class Squares {
       h('div.dcols', {}, h('div.bcol', {}, b.el, h('div.view', {}, cap)), h('div.pcol', {}, h('div.panel', {},
         h('p', {}, "Every chess move is written with these names. The letter is the column, a to h from White's left. The number is the row, 1 to 8 from White's side."),
         h('section.set', {}, choose('ask', 'Drill', ASK), choose('side', 'Board seen from the side of', SIDE), choose('need', 'Right answers to finish', NEED.map(n => [n, String(n)])), btn('Start', () => this.play(o), 'main')),
-        h('section.why', { id: 'alarm' }, h('h2', {}, icon('bell'), 'Use it as your morning alarm'),
+        ALARM && [h('section.why', { id: 'alarm' }, h('h2', {}, icon('bell'), 'Use it as your morning alarm'),
           h('p', {}, 'Your iPhone alarm wakes you. When you stop it, this drill opens. One tap starts a new noise, and only your right answers end it.'),
           h('div.btns', {}, btn('Copy the alarm link', copy, 'second'), btn('Try it now, with sound', () => { this.alarm(o, () => this.home(), true); }, 'second')),
           h('input', { id: 'alarmlink', type: 'text', readonly: true, hidden: true, 'aria-label': 'Your alarm link' }),
@@ -66,7 +67,7 @@ export class Squares {
             step('Add the action ', B('Open URLs'), ' and paste the link.'),
             step('On iOS 27 only: tap the information sign, then ', B('Privacy'), ', and turn on ', B('Allow Running When Locked'), '.'),
             step('Test it. Set an alarm two minutes from now, lock the phone, and stop the alarm when it rings.'))),
-        h('section', {}, h('h2', {}, 'What it cannot do'), h('p', {}, 'It cannot lock you in. Closing the page or turning the volume down makes it quiet. Your phone may also ask you to unlock it before the drill opens.')))))));
+        h('section', {}, h('h2', {}, 'What it cannot do'), h('p', {}, 'It cannot lock you in. Closing the page or turning the volume down makes it quiet. Your phone may also ask you to unlock it before the drill opens.'))])))));
   }
 
   // ---------- the alarm ----------
@@ -85,7 +86,7 @@ export class Squares {
 
   // ---------- the drill, the same with or without the noise ----------
   play(o, alarm = false) {
-    const { h, btn, icon } = this, r = this.round = new Round(o), t0 = Date.now(), first = {};
+    const { h, btn, icon } = this, r = this.round = new Round(o, Math.random, this.weak?.() || []), t0 = Date.now(), first = {};
     const ask = h('h1.ask', { tabindex: '-1', 'aria-live': 'assertive' }), count = h('span', {}), fill = h('span.fill'), bcol = h('div.bcol'), from = h('p.from'), panel = h('div.panel');
     let b, open = false, typed = {};
     const say = (text, mood) => { ask.className = 'ask' + (mood ? ' ' + mood : ''); ask.replaceChildren(...(mood ? [icon(mood)] : []), text); };
@@ -124,6 +125,7 @@ export class Squares {
     const end = () => {
       const sec = Math.max(1, Math.round((Date.now() - t0) / 1000)), missed = Object.keys(first), took = sec < 60 ? `${sec} second${sec === 1 ? '' : 's'}` : `${Math.floor(sec / 60)} min ${sec % 60} sec`;
       if (alarm) this.noise.stop();
+      if (!alarm && this.finished) { this.round = null; return this.finished(o, r, Date.now() - t0); }
       this.round = null; const back = () => { const f = alarm && this.after; if (f) f(); else this.home(); };
       this.draw(h('main.wake.over', {}, h('div', {}, h('p.tick', {}, icon('good')), h('h1', { tabindex: '-1' }, alarm ? `The alarm is off${new Date().getHours() < 12 ? '. Good morning' : ''}` : 'All done'),
         h('p.lead', {}, `${r.need} right in ${took}${r.wrong.length ? `, with ${r.wrong.length} wrong` : ', and none wrong'}.`), missed.length > 0 && h('p.lead', {}, `Look at ${missed.length === 1 ? 'this one' : 'these'} again: ${missed.join(', ')}.`)),

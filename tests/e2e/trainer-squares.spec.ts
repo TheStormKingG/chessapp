@@ -1,4 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+
+// The alarm is switched off until he asks for it (public/trainer/js/round.js). Its tests run again when it is on.
+const ALARM = /ALARM = true/.test(readFileSync('public/trainer/js/round.js', 'utf8'));
 
 test.use({ serviceWorkers: 'block' });
 
@@ -25,6 +29,7 @@ const inSight = async (page: Page) => expect(await page.evaluate(() => [document
 
 for (const [width, height] of [[390, 664], [375, 553], [430, 932], [1280, 720]] as const) {
   test(`the alarm sounds until enough answers are right (${width} by ${height})`, async ({ page }) => {
+    test.skip(!ALARM, 'the alarm is off');
     const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (/Content Security/.test(m.text())) errors.push(m.text()); });
     await page.setViewportSize({ width, height });
     await page.goto('./trainer/?alarm=4&ask=both&side=both');
@@ -57,23 +62,28 @@ for (const [width, height] of [[390, 664], [375, 553], [430, 932], [1280, 720]] 
   });
 }
 
-test('squares can be practised without the alarm, and the link keeps the choices', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
-  await page.addInitScript(() => localStorage.setItem('chesstrainer.v1', JSON.stringify({ v: 1, user: 'tester', start: 1, plan: 2, drills: {}, log: {}, todo: {}, months: {}, events: [], tries: [], checked: 1 })));
+test('squares can be practised, and the result is kept', async ({ page }) => {
+  await page.addInitScript(() => { if (!localStorage.getItem('chesstrainer.v1')) localStorage.setItem('chesstrainer.v1', JSON.stringify({ v: 1, user: 'tester', start: 1, plan: 2, drills: {}, log: {}, todo: {}, months: {}, events: [], tries: [], checked: 1 })); });
   await page.goto('./trainer/');
   await page.getByRole('button', { name: 'Drills', exact: true }).click();
-  await page.getByRole('button', { name: 'Practise squares' }).click();
+  await page.getByRole('button', { name: /^Squares/ }).click();
   await page.locator('[data-sq=g6]').click(); await expect(page.getByText('g6: column g, row 6.')).toBeVisible();
+  if (!ALARM) await expect(page.getByText(/alarm/i)).toHaveCount(0);
   for (const name of ['Name it', '5', 'Black']) await page.getByRole('radio', { name, exact: true }).check();
-  await page.getByRole('button', { name: 'Copy the alarm link' }).click();
-  await expect(page.locator('#alarmlink')).toHaveValue(/\/trainer\/\?alarm=5&ask=name&side=b$/);
   await page.getByRole('button', { name: 'Start', exact: true }).click();
   for (let i = 0; i < 5; i++) {
     await expect(head(page)).toHaveText('Name this square');
     if (i % 2) await answer(page); else { const s = (await lit(page))!; await page.keyboard.type(s); await expect(head(page)).toHaveText(`Yes, ${s}`); }
   }
-  await expect(head(page)).toHaveText('All done');
+  await expect(head(page)).toHaveText('5 of 5 right first time');
   expect(await page.evaluate(() => (window as unknown as Sound).sounds.length)).toBe(0);
   await page.getByRole('button', { name: 'Done', exact: true }).click(); await expect(page.locator('input[value=name]')).toBeChecked();
-  await page.getByRole('button', { name: 'Your drills' }).click(); await expect(page.getByRole('button', { name: 'Practise squares' })).toBeVisible();
+  await page.reload(); const kept = await page.evaluate(() => (JSON.parse(localStorage.getItem('chesstrainer.v1')!) as { skills: unknown[][] }).skills);
+  expect(kept).toHaveLength(1); expect(kept[0]!.slice(2, 8)).toEqual(['b', 'name', 5, 2, 5, 5]);
+});
+
+test('the alarm link opens the app as usual while the alarm is off', async ({ page }) => {
+  test.skip(ALARM, 'the alarm is on');
+  await page.goto('./trainer/?alarm=5&ask=both&side=w'); await expect(page.getByRole('button', { name: 'Load my games' })).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as Sound).sounds.length)).toBe(0);
 });

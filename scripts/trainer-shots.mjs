@@ -58,7 +58,7 @@ function buttons() {
 
 async function draw(name, type, device, scheme, part) {
   const browser = await type.launch(), context = await browser.newContext({ ...device, colorScheme: scheme, serviceWorkers: 'block' }), page = await context.newPage();
-  page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message));
+  page.on('pageerror', (e) => console.log('PAGE ERROR', name, e.message, (e.stack ?? '').split('\n')[1]));
   page.on('console', (m) => { if (m.type() === 'error' && !/apply a stylesheet/.test(m.text())) console.log('CONSOLE', name, m.text()); });
   let held = false;
   const shot = async (what, full = false) => {
@@ -120,7 +120,7 @@ async function draw(name, type, device, scheme, part) {
     await page.evaluate(() => { requestAnimationFrame(() => document.querySelector('[data-k=lessons]').click()); }); await page.waitForTimeout(60); await hold(90); await shot('slide-moving'); await play();
   }
   }
-  if (part === 'squares') {
+  if (part === 'squares' && (await page.evaluate(async () => (await import('/js/round.js')).ALARM))) {
     // The square drill and the alarm, at the sizes a phone's browser leaves once its bars are drawn.
     const settle = (ms = 700) => page.waitForTimeout(ms), sizes = name === 'desk' ? [[1440, 800], [1280, 640], [820, 1180]] : [[390, 664], [375, 553], [430, 932]];
     const right = async (yes = true) => { const t = await page.locator('h1').textContent(), find = t.startsWith('Find'), q = find ? t.slice(5) : await page.locator('.sq.hint').getAttribute('data-sq'), a = yes ? q : q[0] === 'c' ? 'f6' : 'c5'; if (find) await page.locator(`[data-sq=${a}]`).click(); else { await press(`Column ${a[0]}`); await press(`Row ${a[1]}`); } };
@@ -136,6 +136,40 @@ async function draw(name, type, device, scheme, part) {
     await page.goto(origin); await put([]); await page.reload(); await settle(1500); await page.setViewportSize(name === 'desk' ? { width: 1440, height: 800 } : { width: 390, height: 844 });
     await press('Drills'); await settle(1200); await shot('squares-card-full', true); await press('Practise squares'); await settle(); await shot('squares-home'); await shot('squares-home-full', true);
     await page.setViewportSize(name === 'desk' ? { width: 1024, height: 768 } : { width: 375, height: 667 }); await settle(300); await shot('squares-home-small-full', true);
+  }
+  if (part === 'four') {
+    // The four short drills. The games are the opening lines themselves, a few of each, with made-up results.
+    const settle = (ms = 650) => page.waitForTimeout(ms), sizes = name === 'desk' ? [[1440, 800], [1280, 640], [820, 1180]] : [[390, 664], [375, 553], [430, 932]];
+    const list = await page.evaluate(async () => { const { LINES } = await import('/js/openings.js'); let n = 0; return LINES.flatMap((l, k) => Array.from({ length: 9 - (k % 7) }, () => { n++; const m = l.moves.map((x) => x[0]).slice(0, l.key.split(' ').length + 3); if (l.id === 'it-two' && n % 5) m[8] = 'Nxd4'; return { id: (0xa00000000000 + n).toString(16), end: Date.now() - n * 7e6, color: l.side, result: ['win', 'loss', 'loss', 'win', 'draw'][n % 5], opp: 'Player' + n, moves: m.slice(0, l.id === 'it-two' && n % 5 ? 9 : 99).join(' ') }; })); });
+    const day = 864e5, old = [['square', 'w', 'both', 10, 1, 8, 10, 'c6 h3'], ['move', 'step1', 'both', 1, 2, 10, 10, '']].map(([a, b, c, d, e, f, g, i]) => [a, Date.now() - day, b, c, d, e, f, g, 40000, i]);
+    const load = async (skills = old) => { await put(newest.map((d) => [d.id, Date.now() - 3600000, 2]), { skills }); await page.evaluate(([l, u]) => localStorage.setItem('chesstrainer.games', JSON.stringify({ v: 1, user: u, at: Date.now(), months: {}, list: l })), [list, seed.user]); await page.reload(); await settle(1500); };
+    const ui = (f, a) => page.evaluate(new Function('a', `return import('/js/app.js').then(({ ui }) => (${f})(ui.skills, a))`), a), h1 = () => page.locator('h1').textContent();
+    const tapSq = (q) => page.locator(`.board [data-sq=${q}]`).click(), typed = async (san) => { for (const k of san.match(/O-O-O|O-O|./g)) await page.locator('.pad').getByText(k, { exact: true }).click(); };
+    for (const [w, t] of sizes) {
+      const at = `${w}x${t}`, pic = (n, full) => shot(`four-${n}-${at}`, full); await page.setViewportSize({ width: w, height: t }); await load();
+      await press('Drills'); await settle(1000); await page.locator('.four').scrollIntoViewIfNeeded(); await pic('page', true);
+      await page.locator('.four .row').nth(1).click(); await settle(); await pic('move-home'); await pic('move-home-full', true); await press('Start 10 moves'); await settle(1200); await pic('read');
+      let q = await ui('(s) => { const { Chess } = window; return [s._q(), s._fen()]; }'); const mv = async (san) => page.evaluate(async ([f, s]) => { const { Chess } = await import('/js/rules.js'); const c = new Chess(f), all = c.moves({ verbose: true }), m = all.find((x) => x.san === s), o = all.find((x) => x.san !== s && x.from !== m.from && !x.promotion); return [m.from, m.to, o.from, o.to]; }, [await ui('(s) => s._fen()'), san]);
+      let u = await mv(q[0]); await tapSq(u[2]); await tapSq(u[3]); await settle(); await pic('read-wrong'); await press('Try again'); await tapSq(u[0]); await tapSq(u[1]); await settle(500); await pic('read-right'); await settle(1700);
+      q = await ui('(s) => [s._q()]'); await pic('write'); await typed(q[0] === 'e4' ? 'd4' : 'e4'); await settle(200); await pic('write-typed'); await press('Check'); await settle(400); await pic('write-wrong'); await typed(q[0] + '+'); await press('Check'); await settle(400); await pic('write-near'); await press('Check'); await settle(400); await pic('write-told'); await page.locator('.quit').click(); await settle(400); await page.locator('.quit').click(); await settle(500);
+      await page.locator('.four .row').nth(2).click(); await settle(); await pic('memory-home'); await pic('memory-home-full', true); await press('Start'); await settle(900); await pic('look'); await page.locator('.groups button').first().click(); await settle(300); await pic('look-group');
+      const set = await page.locator('.board .sq').evaluateAll((l) => l.map((e) => [e.dataset.sq, /, (white|black) (\w+)$/.exec(e.getAttribute('aria-label'))]).filter((x) => x[1]).map((x) => [x[0], x[1][1], x[1][2]])); await press('Hide it and build it'); await settle(400); await pic('build');
+      const lay = async (l) => { for (const [s, c, p] of l) { await page.getByRole('button', { name: `${c === 'white' ? 'White' : 'Black'} ${p}`, exact: true }).click(); await tapSq(s); } }; await lay([...set.slice(1, -1), [set[0][0], set[0][1], set[0][2] === 'queen' ? 'rook' : 'queen']]); await settle(300); await pic('build-part'); await press('Check'); await settle(900); await pic('build-wrong'); await pic('build-wrong-full', true);
+      await press('Look again and fix it'); await settle(300); await press('Hide it and build it'); await lay(set); await press('Check'); await settle(900); await pic('build-right'); await page.locator('.quit').click(); await settle(400); await page.locator('.quit').click(); await settle(500);
+      await page.locator('.four .row').nth(3).click(); await settle(1000); await pic('open-home'); await pic('open-home-full', true); await page.getByRole('button', { name: 'comes to f6' }).click(); await settle(); await pic('learn'); for (let i = 0; i < 9; i++) await page.locator('.steps .second').last().click(); await settle(); await pic('learn-habit'); await pic('learn-habit-full', true); for (let i = 0; i < 10; i++) await page.locator('.steps .second').last().click(); await settle(); await pic('learn-end-full', true);
+      await press('Now play it yourself'); await settle(); await pic('line-first'); const mine = ['e4', 'Nf3', 'Bc4', 'd4', 'O-O', 'Re1', 'Bxd5', 'Nc3', 'Nxe4', 'Neg5'], from = { e4: 'e2e4', Nf3: 'g1f3', Bc4: 'f1c4', d4: 'd2d4', 'O-O': 'e1g1', Re1: 'f1e1', Bxd5: 'c4d5', Nc3: 'b1c3', Nxe4: 'c3e4', Neg5: 'e4g5' };
+      for (const m of mine) {
+        await page.waitForFunction(() => /Your move$/.test(document.querySelector('h1').textContent)); await settle(300);
+        if (m === 'Bc4') { await pic('line-turn'); await press('Give me a hint'); await settle(300); await pic('line-hint'); }
+        if (m === 'O-O') { await tapSq('f3'); await tapSq('d4'); await settle(1300); await pic('line-wrong'); await press('Try again'); }
+        await tapSq(from[m].slice(0, 2)); await tapSq(from[m].slice(2)); if (m === 'Re1') { await settle(300); await pic('line-right'); }
+      }
+      await page.locator('.answers').waitFor(); await settle(500); await pic('quiz'); await page.getByRole('button', { name: 'The pawn is pinned to Black’s king' }).click(); await settle(500); await pic('quiz-wrong'); await press('Go on'); await settle(); await pic('over'); await pic('over-full', true);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); if (over > 0) console.log('PAGE ERROR too wide', name, at, over);
+    }
+    await load(); await page.setViewportSize(name === 'desk' ? { width: 1440, height: 800 } : { width: 390, height: 844 }); await press('Today'); await settle(900); await shot('four-today-full', true); await press('Drills'); await settle(600); await press('Start the four drills'); await settle(900); await shot('four-flow-square');
+    for (let i = 0; i < 40 && !/right first/.test(await h1()); i++) { const x = await h1(); if (x.startsWith('Find')) { await tapSq(x.slice(5)); await settle(720); } else if (x.startsWith('Name')) { const s = await page.locator('.sq.hint').getAttribute('data-sq'); await press(`Column ${s[0]}`); await press(`Row ${s[1]}`); await settle(720); } else await settle(200); }
+    await settle(500); await shot('four-flow-over');
   }
   if (part === 'drills') {
   // Drills: the first day, each kind of question, and a page with three weeks of answers behind it.
@@ -184,9 +218,31 @@ async function film() {
   execFileSync(tool, ['-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', '50', '-i', 'pipe:0', '-y', '-an', '-c:v', 'vp8', '-qmin', '0', '-qmax', '24', '-crf', '6', '-b:v', '9M', '-deadline', 'good', '-threads', '4', file], { input: Buffer.concat(even), maxBuffer: 1e9 });
   console.log('film frames', frames.length, (even.length / 50).toFixed(1), 'seconds'); print('film.webm', file);
 }
+// The version that is live now, updating itself into this one, in both kinds of browser. His saved results have to come through whole.
+async function update(name, type) {
+  const LIVE = 'https://thestormkingg.github.io/chessapp/trainer/', cache = new Map(); let old = true;
+  const site = createServer(async (q, a) => {
+    const path = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html'; if (path.endsWith('/archives')) { a.writeHead(200, { 'content-type': 'application/json' }); a.end('{"archives":[]}'); return; }
+    try {
+      let body; if (old) { if (!cache.has(path)) { const r = await fetch(LIVE + path); if (!r.ok) throw new Error('missing'); cache.set(path, Buffer.from(await r.arrayBuffer())); } body = cache.get(path); } else body = readFileSync(join(ROOT, normalize(path)));
+      if (/games\.js$|index\.html$/.test(path)) body = String(body).replace(/https:\/\/api\.chess\.com(?=[/ ])/g, `http://localhost:${site.address().port}`);
+      a.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'cache-control': 'max-age=0' }); a.end(body);
+    } catch { a.writeHead(404); a.end(); }
+  });
+  await new Promise((ok) => site.listen(0, 'localhost', ok)); const browser = await type.launch(), page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage(), url = `http://localhost:${site.address().port}/`;
+  page.on('pageerror', (e) => console.log('PAGE ERROR update', name, e.message)); const keys = () => page.evaluate(() => caches.keys()), read = () => page.evaluate(() => { const d = JSON.parse(localStorage.getItem('chesstrainer.v1')); return JSON.stringify([d.user, d.start, d.plan, Object.keys(d.drills).sort(), d.events, d.tries, d.focus]); });
+  await page.goto(url); const events = newest.map((d, i) => [d.id, Date.now() - 36e5 * (i + 2), i % 3]), tries = [['abcde', Date.now() - 9e6, 'fork', 'win', 900, 2, 0, 0, 31000, 1]];
+  await page.evaluate(([s, e, t]) => localStorage.setItem('chesstrainer.v1', JSON.stringify({ ...s, events: e, tries: t, plan: 3 })), [seed, events, tries]); await page.reload(); await page.waitForTimeout(3000); for (let i = 0; i < 40 && (await keys()).length < 2; i++) await page.waitForTimeout(500); await page.reload(); await page.waitForTimeout(1500);
+  const before = await read(), was = await keys(), had = await page.evaluate(() => fetch('js/skills.js').then((r) => r.ok)); old = false; const want = /V = '([\w-]+)'/.exec(readFileSync(join(ROOT, 'sw.js'), 'utf8'))[1];
+  await page.reload(); for (let i = 0; i < 80 && !(await keys()).includes(want); i++) await page.waitForTimeout(500); await page.waitForTimeout(1500); await page.reload(); await page.waitForTimeout(2000); await page.getByRole('button', { name: 'Drills', exact: true }).click(); await page.waitForTimeout(900);
+  const now = await read(), four = await page.locator('.four .row').count(); console.log('UPDATE', name, 'from', was.join(','), had ? '(already had the drills)' : '', 'to', (await keys()).join(','), '| results kept:', before === now, '| new drills shown:', four === 4);
+  if (before !== now || four !== 4) console.log('PAGE ERROR update', name, before.slice(0, 300), now.slice(0, 300)); await browser.close(); site.close();
+}
 const only = process.env.ONLY, jobs = [];
+if (only === 'four') jobs.push(update('chromium', chromium), update('webkit', webkit));
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
 if (!only || only === 'squares') { jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 390, height: 664 } }, 'dark', 'squares'), draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', 'squares')); }
+if (!only || only === 'four') { jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 390, height: 664 } }, 'dark', 'four'), draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', 'four')); }
 if (!only || only === 'desk') for (const part of ['main', 'drills']) jobs.push(draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', part));
 await Promise.all(jobs);
 if (!only || only === 'film') await film();

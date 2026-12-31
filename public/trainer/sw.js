@@ -1,8 +1,8 @@
 // Keeps the app and the engine on the device so saved mistakes work with no connection.
 // Raise V after any change to the app. BIG holds what never changes under the same name, so a new version is quick to fetch.
-const V = 'chesstrainer-16', BIG = 'chesstrainer-big-1';
-const CODE = ['./', 'style.css', 'manifest.webmanifest', 'vendor/chess.js', ...['app', 'pull', 'cloud', 'progress', 'drills', 'store', 'games', 'analyse', 'facts', 'rules', 'coach', 'teach', 'ideas', 'engine', 'board', 'squares', 'round', 'noise'].map(f => `js/${f}.js`)];
-const SAME = ['bank-2.json', 'engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'fonts/mona-sans-latin-wdth-normal.woff2', 'fonts/newsreader-display.woff2', 'img/grain.png', 'img/down.svg', 'icons/icon-192.png', 'icons/icon-180.png', 'pieces/board.svg', 'pieces/small.svg',
+const V = 'chesstrainer-17', BIG = 'chesstrainer-big-1';
+const CODE = ['./', 'style.css', 'manifest.webmanifest', 'vendor/chess.js', ...['app', 'pull', 'cloud', 'progress', 'drills', 'store', 'games', 'analyse', 'facts', 'rules', 'coach', 'teach', 'ideas', 'engine', 'board', 'squares', 'round', 'noise', 'skills', 'practice', 'notation', 'recall', 'openings', 'shelf'].map(f => `js/${f}.js`)];
+const SAME = ['bank-2.json', 'book-1.json', 'engine/stockfish-19-lite-single.js', 'engine/stockfish-19-lite-single.wasm', 'fonts/mona-sans-latin-wdth-normal.woff2', 'fonts/newsreader-display.woff2', 'img/grain.png', 'img/down.svg', 'icons/icon-192.png', 'icons/icon-180.png', 'pieces/board.svg', 'pieces/small.svg',
   ...['w', 'b'].flatMap(c => [...'kqrbnp'].map(p => `pieces/${c}${p}.svg`))];
 async function keepSame() {
   const c = await caches.open(BIG);

@@ -8,7 +8,7 @@ const q = id => `“${IDEAS[id].name}”`, n_ = (n, w) => `${n} ${w}${n === 1 ? 
 const san = (fen, u) => tryPlay(new Chess(fen), u).san, list = s => (s ? s.split(' ') : []);
 
 export class Bank {
-  constructor(file) { this.rows = new Map(file.drills.map(r => [r[0], r])); this.list = file.drills.map((r, n) => ({ id: r[0], idea: r[1], how: r[2], d: r[3], n })); this.made = new Map(); }
+  constructor(file) { this.raw = file.drills; this.rows = new Map(file.drills.map(r => [r[0], r])); this.list = file.drills.map((r, n) => ({ id: r[0], idea: r[1], how: r[2], d: r[3], n })); this.made = new Map(); }
   // The same shape as one of his own losses, so the drill screen and every explanation work on it.
   get(id) {
     if (this.made.has(id)) return this.made.get(id); const r = this.rows.get(id); if (!r) return null;

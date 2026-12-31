@@ -78,12 +78,15 @@ export class Cloud {
         this.again = false; const d = this.store.d;
         const [p] = await this.call('trainer_profiles?select=chess_user,start_at,plan,plan_at'), rows = await this.all('trainer_results?select=game,at,code', 'at,game,code');
         const done = await this.all('trainer_practice?select=drill,at,idea,how,level,code,hints,misses,ms,fresh', 'at,drill'), [f] = await this.call('trainer_focus?select=lead,also,rest,start,size,note,set_at,until_at');
+        // The four short drills have a table of their own. Until it is there, their results wait on this device.
+        let skills = null; try { skills = await this.all('trainer_skills?select=drill,at,item,how,level,code,good,total,ms,missed', 'at,drill'); } catch (e) { if (e.out || e.status !== 404) throw e; }
         if (!this.games.size) for (const g of await this.all('trainer_games?select=game', 'game')) this.games.add(g.game);
         if (!this.on) return;
         for (const x of rows) this.sent.add(`${x.game}|${x.at}|${x.code}`);
         for (const x of done) this.sent.add(`${x.drill}|${x.at}`);
+        for (const x of skills || []) this.sent.add(`s|${x.drill}|${x.at}`);
         if (p) {
-          const got = this.store.merge({ user: p.chess_user, start: p.start_at, plan: p.plan, planAt: p.plan_at, events: rows.map(x => [x.game, x.at, x.code]), tries: done.map(x => [x.drill, x.at, x.idea, x.how, x.level, x.code, x.hints, x.misses, x.ms, x.fresh ? 1 : 0]) });
+          const got = this.store.merge({ user: p.chess_user, start: p.start_at, plan: p.plan, planAt: p.plan_at, events: rows.map(x => [x.game, x.at, x.code]), tries: done.map(x => [x.drill, x.at, x.idea, x.how, x.level, x.code, x.hints, x.misses, x.ms, x.fresh ? 1 : 0]), skills: (skills || []).map(x => [x.drill, x.at, x.item, x.how, x.level, x.code, x.good, x.total, x.ms, x.missed]) });
           if (got?.wrongUser) { this.error = { user: got.wrongUser }; return; }
         }
         d.focus = f ? { lead: f.lead, also: f.also, rest: f.rest, start: f.start, size: f.size, note: f.note, at: f.set_at, until: f.until_at } : null; this.store.save();
@@ -93,6 +96,7 @@ export class Cloud {
           const fresh = d.events.filter(e => !this.sent.has(e.join('|'))), tries = d.tries.filter(t => !this.sent.has(t[0] + '|' + t[1])), games = this.finished().filter(g => !this.games.has(g.game));
           await this.add('trainer_results', 'user_id,game,at,code', fresh.map(([game, at, code]) => ({ game, at, code }))); fresh.forEach(e => this.sent.add(e.join('|')));
           await this.add('trainer_practice', 'user_id,drill,at', tries.map(([drill, at, idea, how, level, code, hints, misses, ms, n]) => ({ drill, at, idea, how, level, code, hints, misses, ms, fresh: n === 1 }))); tries.forEach(t => this.sent.add(t[0] + '|' + t[1]));
+          if (skills) { const l = d.skills.filter(t => !this.sent.has(`s|${t[0]}|${t[1]}`)); await this.add('trainer_skills', 'user_id,drill,at', l.map(([drill, at, item, how, level, code, good, total, ms, missed]) => ({ drill, at, item, how, level, code, good, total, ms, missed }))); l.forEach(t => this.sent.add(`s|${t[0]}|${t[1]}`)); }
           await this.add('trainer_games', 'user_id,game', games); games.forEach(g => this.games.add(g.game));
         }
         this.synced = Date.now();

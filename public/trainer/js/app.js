@@ -12,7 +12,8 @@ import { IDEAS, GROUPS, QUESTIONS } from './ideas.js';
 import { watchPull } from './pull.js';
 import { standingOf, choose, todays, sizeOf, cleanFocus } from './progress.js';
 import { Bank, reason, report } from './drills.js';
-import { Squares } from './squares.js';
+import { Skills } from './skills.js';
+import { Shelf } from './shelf.js';
 import { readAlarm } from './round.js';
 
 const store = new Store(), D = () => store.d;
@@ -321,6 +322,7 @@ function today() {
       h('div.say', {}, top && h('p.whose', {}, `Against ${top.x.opp}, ${when(top.x.end)}`), h('h1', {}, title), text && h('p.lead', {}, text), action, statusBox())),
     h('div.side', {},
       card,
+      w.all.length > 0 && skills.card(),
       h('section.day', {}, h('h2', {}, 'Games today'), slots(played, plan), h('p.quiet', {}, played.length ? `${plural(played.length, 'game')} played, your plan is ${plan}` : `No games yet today. Your plan is ${plan}.`)),
       n > 0 && h('section', {}, h('h2', {}, 'Waiting for you'), h('ul.list', {}, w.fresh.slice(0, 5).map(l => row(l)))),
       m > 0 && h('section', {}, h('h2', {}, 'Back today'), h('ul.list', {}, w.back.slice(0, 5).map(l => row(l)))),
@@ -368,17 +370,16 @@ function drillsPage() {
         marks(done, size), h('p.lead', {}, over ? `${right_(done)} of ${done.length} right first time. They change again tomorrow, from how today went.` : done.length ? 'The next one depends on how you did on the last few.' : mix()),
         btn(over ? 'Do one more' : done.length ? 'Go on' : 'Start', () => practise(root.querySelector('.table .mini')), over ? 'second' : 'main'))),
     h('div.side', {},
-      squaresCard(),
+      skills.section(),
       f?.note && h('section.note', {}, h('h2', {}, `My note, ${dayName(f.at)}`), h('p', {}, f.note)),
       h('section.lead_', {}, h('h2', {}, 'How you are doing'), h('p.quiet', {}, judged ? 'Counted only from positions you had never seen before. A full dot is right first time, a half dot is right with help, and an empty one is a miss.' : 'Nothing to judge yet. After about a week of drills this page shows what needs work, what is improving and what is holding up.')),
       groups.map(g => h('section.group.' + g.key, {}, h('h2', {}, g.title), h('ul.ideas', {}, g.items.map(i => h('li', {}, h('button', { type: 'button', onclick: () => openLesson(i.id), 'aria-label': `Open the lesson on ${i.name}` }, h('b', {}, i.name), i.tag && h('span.tag' + (i.trend === 'up' ? '.ok' : i.trend === 'down' ? '.low' : ''), {}, i.tag), i.dots.length > 0 && h('span.dots', { 'aria-hidden': 'true' }, i.dots.map(v => h('i' + (v === 2 ? '.yes' : v === 1 ? '.half' : '.no')))), h('span.how_', {}, i.text))))))),
       h('p.small', {}, 'Drills cover ideas that have a clear right answer. Slower ideas, like pawn play or making a plan, you practise on your own losses, under Mistakes.')));
 }
-// Naming the squares, and the alarm made from it.
-const squares = new Squares({ h, btn, icon, root, copied: toast, get page() { return location.origin + location.pathname; }, ended: () => history.replaceState(null, '', location.pathname),
-  shut: () => { reading = null; tab = 'drills'; if (newer) { paint(); fresh(); return; } enter(); paint(); scrollTo(0, 0); } });
-function openSquares(at) { reading = { squares: true }; squares.home(); if (at) document.getElementById(at)?.scrollIntoView?.(); }
-const squaresCard = () => h('section.sqcard', {}, h('h2', {}, 'Know every square'), h('p', {}, 'Find e4 on a board with no letters, or name the square that lights up. It can also be your morning alarm.'), h('div.btns', {}, btn('Practise squares', () => openSquares(), 'second'), btn('Set the alarm', () => openSquares('alarm'), 'link')));
+// The four short drills: squares, written moves, positions and openings. They read his finished games once and keep them here.
+const shelf = new Shelf();
+const skills = new Skills({ h, btn, icon, root, store, due, day: dayName, copied: toast, games: () => shelf.fill(D().user), bank: () => bank, get page() { return location.origin + location.pathname; }, ended: () => history.replaceState(null, '', location.pathname),
+  begin: () => { reading = { skill: true }; }, shut: () => { reading = null; if (tab !== 'today') tab = 'drills'; if (newer) { paint(); fresh(); return; } enter(); paint(); scrollTo(0, 0); } }), squares = skills.squares;
 let bankFailed = false;
 async function loadBank() {
   try { const res = await fetch('bank-2.json'); if (!res.ok) throw new Error('bank'); bank = new Bank(await res.json()); if (held) { const p = held; held = null; back_(p); } } catch { bankFailed = true; }
@@ -455,7 +456,7 @@ function signedIn() {
 }
 function confirmErase() {
   const d = h('dialog', {}, h('h2', {}, 'Erase everything on this device?'), h('p', {}, 'Your username, results and dates will go. ' + (cloud.on ? 'You will be signed out, and the results saved under your Google account stay there.' : 'Your games on Chess.com are not touched. This can\'t be undone.')),
-    h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); if (cloud.on) cloud.signOut(); store.clear(); tab = 'today'; paint(); }, 'danger solid')));
+    h('div.btns', {}, btn('Keep it', () => d.remove(), 'second'), btn('Erase', () => { d.remove(); stopEngine(); if (cloud.on) cloud.signOut(); store.clear(); shelf.clear(); tab = 'today'; paint(); }, 'danger solid')));
   root.append(d); if (d.showModal) d.showModal(); else d.setAttribute('open', '');
 }
 function toast(t) { const e = h('p.toast', { role: 'status' }, t); document.body.append(e); setTimeout(() => { e.classList.add('gone'); setTimeout(() => e.remove(), 200); }, 3500); }
@@ -633,7 +634,7 @@ function openLesson(id, back = false) {
 addEventListener('storage', e => { if (e.key === 'chesstrainer.v1' && !live.busy) { store.load(); paint(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; if (squares.ringing) { squares.noise.again(); squares.noise.awake(); return; } if (D().user && Date.now() - D().checked > 60000) sync(); if (cloud.on && Date.now() - cloud.synced > 60000) cloudSync(); });
 addEventListener('online', () => cloudSync());
-export const ui = { squares, get drill() { return drill; }, get bank() { return bank; }, nextDrill, practise, store, live, cloud, setTab: t => { tab = t; paint(); } };
+export const ui = { squares, skills, shelf, get drill() { return drill; }, get bank() { return bank; }, nextDrill, practise, store, live, cloud, setTab: t => { tab = t; paint(); } };
 function begin() {
   const note = comeBack(); enter(); paint(); loadBank(); sync(); if (note) toast(note);
   (async () => {

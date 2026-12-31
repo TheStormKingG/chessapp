@@ -17,6 +17,7 @@ test.beforeAll(async () => {
   await new Promise<void>((done) => server.listen(0, 'localhost', done));
   origin = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
+test.beforeEach(() => { test.skip(!/ALARM = true/.test(readFileSync(join(ROOT, 'js/round.js'), 'utf8')), 'the alarm is off'); });
 test.afterAll(async () => { await new Promise((done) => server.close(done)); });
 
 for (const [name, type, device] of [['iPhone', webkit, devices['iPhone 14']], ['Android', chromium, devices['Pixel 5']]] as const) {
