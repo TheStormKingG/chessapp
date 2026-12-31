@@ -341,7 +341,7 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: var(--r3); pa
   .enter .say { animation: none; }
   .say > :nth-child(1), .mistakes .hero > :nth-child(2) { --n: 2; } .say > :nth-child(2), .mistakes .hero > :nth-child(3) { --n: 3; } .say > :nth-child(3), .mistakes .hero > :nth-child(4) { --n: 4; } .say > :nth-child(n+4), .mistakes .hero > :nth-child(5) { --n: 5; } .enter .side > :nth-child(1) { --n: 6; } .enter .side > :nth-child(n+2) { --n: 7; }
   .settings section:nth-child(n+2), .welcome > :nth-child(2) { --n: 1; } .settings section:nth-child(n+3), .welcome > :nth-child(3) { --n: 2; } .settings section:nth-child(n+4), .welcome > :nth-child(n+4) { --n: 3; }
-  .air .shaft { stroke-dasharray: 1; animation: draw .28s var(--out) both; } .air .tip { animation: fade .14s .16s both; } .layer .drag { transition: transform .12s var(--out), filter .12s ease; } .waiting .mini { animation: breathe 1.8s ease-in-out infinite alternate; }
+  .air .shaft { stroke-dasharray: 1; animation: draw .28s var(--out) both; } .air .tip { animation: fade .14s .16s both; } .air.still path { animation: none; stroke-dasharray: none; } .layer .drag { transition: transform .12s var(--out), filter .12s ease; } .waiting .mini { animation: breathe 1.8s ease-in-out infinite alternate; }
   .enter .fill { animation: grow .8s var(--out) both; animation-delay: calc(220ms + var(--age, 0ms)); }
   .deal > *, .bcol.deal .view > * { animation: rise .38s var(--out) both; } .deal > :nth-child(2), .bcol.deal .view > :nth-child(2) { animation-delay: 50ms; } .deal > :nth-child(3), .bcol.deal .view > :nth-child(3) { animation-delay: 100ms; } .deal > :nth-child(n+4) { animation-delay: 150ms; }
   .bcol.deal .board { animation: none; }

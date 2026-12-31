@@ -80,6 +80,8 @@ export class Board {
   }
   // Arrows over the pieces: [from, to, 'good' or 'bad'].
   arrows(list = []) {
+    // Once drawn, an arrow no longer depends on its movement: an iPhone can skip the last step of it and leave the arrow unseen.
+    clearTimeout(this.drawn); this.air.classList.remove('still'); if (list.length) this.drawn = setTimeout(() => this.air.classList.add('still'), 450);
     this.air.replaceChildren(...list.map(([a, b, kind]) => {
       const at = q => { const f = FILES.indexOf(q[0]), r = +q[1] - 1; return [(this.flip ? 7 - f : f) * 10 + 5, (this.flip ? r : 7 - r) * 10 + 5]; };
       const [x, y] = at(a), [u, v] = at(b), n = Math.hypot(u - x, v - y), cx = (u - x) / n, cy = (v - y) / n;
