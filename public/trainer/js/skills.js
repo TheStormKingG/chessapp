@@ -89,7 +89,7 @@ export class Skills {
     const { h, btn } = this, step = moveStep(this.rows), last = this.rows.filter(t => t[0] === 'move').slice(-1)[0]; let how = this.keep('move') || 'both';
     const c = new Chess('r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'), b = new Board({}), cap = h('p.cap', {}, h('b', {}, 'Bb5'), ': the bishop goes to b5.'); b.set(c.fen()); b.arrows([['f1', 'b5', 'ask']]);
     const row = (s, t) => h('li', {}, h('b', {}, s), h('span', {}, t));
-    this.draw(h('main.drill.lesson.skill', {}, this.bar('Your drills', h('span', {}, NAMES.move)), h('h1.ask', { tabindex: '-1' }, 'Read and write every move'),
+    this.draw(h('main.drill.lesson.skill.front', {}, this.bar('Your drills', h('span', {}, NAMES.move)), h('h1.ask', { tabindex: '-1' }, 'Read and write every move'),
       h('div.dcols', {}, h('div.bcol', {}, b.el, h('div.view', {}, cap)), h('div.pcol', {}, h('div.panel', {},
         h('p', {}, 'Books, lessons and your own game records all use these short names. Once you read them without effort, you can study any game.'),
         h('section.set', {}, this.choice('how', 'Drill', [['both', 'Both'], ['read', 'Read it'], ['write', 'Write it']], how, v => { how = this.keep('move', v); }), btn(`Start ${DAILY.move} moves`, () => this.playMoves(how), 'main')),
@@ -132,7 +132,8 @@ export class Skills {
       const l = [...new Set(missed)], n = need, row = this.save(skillRow('move', `step${step}`, how, step, !l.length ? CLEAN : good / n >= .7 ? HELPED : SHOWN, good, n, Date.now() - t0, l)), now = moveStep(this.rows);
       this.over({ title: `${good} of ${n} right first time`, lead: now > step ? `Next time, a new step: ${STEP[now].name.toLowerCase()}.` : now < step ? 'Next time goes back one step, to make it firm.' : `Step ${step} of ${STEPS}: ${STEP[step].name.toLowerCase()}.`, lines: [l.length ? `Look at these again: ${l.join(', ')}.` : 'You read and wrote every one of them.'], again: () => this.playMoves(how), home: () => this.moveHome() }); return row;
     };
-    const type = e => { if (k0 !== this.token) return document.removeEventListener('keydown', type); if (e.metaKey || e.ctrlKey || e.altKey || !open || q?.kind !== 'write') return; if (e.key === 'Enter') { if (e.target.closest?.('button') && !e.target.closest('.enter')) return; e.preventDefault(); check(); } else if (e.key === 'Backspace') { e.preventDefault(); add('del'); } else if (/^[a-hKQRBNxO0+#=1-8-]$/.test(e.key)) { e.preventDefault(); add(e.key === '0' ? 'O' : e.key); } };
+    // The last tap leaves the focus on a square or a key, and Enter still has to check the typed move.
+    const type = e => { if (k0 !== this.token) return document.removeEventListener('keydown', type); if (e.metaKey || e.ctrlKey || e.altKey || !open || q?.kind !== 'write') return; if (e.key === 'Enter') { if (e.target.closest?.('button') && !e.target.closest('.board, .pad')) return; e.preventDefault(); check(); } else if (e.key === 'Backspace') { e.preventDefault(); add('del'); } else if (/^[a-hKQRBNxO0+#=1-8-]$/.test(e.key)) { e.preventDefault(); add(e.key === '0' ? 'O' : e.key); } };
     this.draw(h('main.drill.skill.moves', {}, this.bar('Close', count, () => (this.flow ? this.leave() : this.moveHome())), h('span.track', { 'aria-hidden': 'true' }, fill), ask, h('div.dcols', {}, bcol, h('div.pcol', {}, panel)))); const k0 = this.token; document.addEventListener('keydown', type); go(); ask.focus({ preventScroll: true });
   }
 
@@ -141,7 +142,7 @@ export class Skills {
     const { h, btn } = this, size = memorySize(this.rows), l = this.rows.filter(t => t[0] === 'memory'), due = dueItems(this.rows, 'memory').length, full = l.filter(t => t[5] === CLEAN).length, best = Math.max(0, ...l.filter(t => t[5] === CLEAN).map(t => t[7]));
     const fen = '5rk1/5ppp/8/3n4/8/2B5/5PPP/5RK1 w - - 0 1', g = groups(fen), b = new Board({}), cap = h('p.cap', { role: 'status' }), show = i => { b.mark({ hint: g[i].squares }); cap.textContent = g[i].text + '.'; at.forEach((e, k) => e.setAttribute('aria-pressed', String(k === i))); };
     b.set(fen); const at = g.map((x, i) => btn(String(i + 1), () => show(i), 'key', { 'aria-label': `Group ${i + 1}` }));
-    this.draw(h('main.drill.lesson.skill', {}, this.bar('Your drills', h('span', {}, NAMES.memory)), h('h1.ask', { tabindex: '-1' }, 'Remember whole positions'),
+    this.draw(h('main.drill.lesson.skill.front', {}, this.bar('Your drills', h('span', {}, NAMES.memory)), h('h1.ask', { tabindex: '-1' }, 'Remember whole positions'),
       h('div.dcols', {}, h('div.bcol', {}, b.el, h('div.view', {}, cap, h('div.groupkeys', { role: 'group', 'aria-label': 'Groups in this example' }, at))), h('div.pcol', {}, h('div.panel', {},
         h('section.set', {}, h('p', {}, due ? `${plural(due, 'position')} ${due === 1 ? 'is' : 'are'} back today. After that, a new one with about ${size} pieces.` : `Your next position has about ${size} pieces, from one of your own finished games.`), btn(due ? 'Start with an old one' : 'Start', () => this.nextPosition(), 'main')),
         h('section', {}, h('h2', {}, 'How memory works in chess'), h('p', {}, `Strong players don’t remember piece by piece. They see a few groups they know well, like a king behind three pawns. This example has ${g.map(x => x.squares.length).reduce((a, c) => a + c, 0)} pieces, but only ${g.length} groups. Tap the numbers under the board to see them.`)),
@@ -162,7 +163,7 @@ export class Skills {
   look(x, how, first = null) {
     const { h, btn, icon } = this, g = groups(x.fen), flip = x.game ? x.game.color === 'b' : x.fen.includes(' b '), b = new Board({ flip }), [ask, say] = this.ask(), t0 = Date.now(); b.set(x.fen); b.locked = true; b.paint();
     say(first ? 'Look at it once more' : how === 'back' ? 'You know this one. Look again' : `Remember these ${x.n} pieces`);
-    const keys = g.map((q, i) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { const on = keys[i].getAttribute('aria-pressed') === 'true'; keys.forEach(k => k.setAttribute('aria-pressed', 'false')); keys[i].setAttribute('aria-pressed', String(!on)); b.mark(on ? {} : { hint: q.squares }); } }, q.text));
+    const keys = g.map((q, i) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { const on = keys[i].getAttribute('aria-pressed') === 'true'; keys.forEach(k => k.setAttribute('aria-pressed', 'false')); keys[i].setAttribute('aria-pressed', String(!on)); b.mark(on ? {} : { hint: q.squares }); b.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, q.text));
     this.draw(h('main.drill.skill.look', {}, this.bar('Close', h('span', {}, plural(x.n, 'piece')), () => (this.flow ? this.leave() : this.memoryHome())), ask, h('div.dcols', {}, h('div.bcol', {}, b.el, h('div.view', {}, btn('Hide it and build it', () => this.build(x, how, first, Date.now() - t0), 'main'))),
       h('div.pcol', {}, h('div.panel', {}, h('section', {}, h('h2', {}, `See ${plural(g.length, 'group')}, not ${plural(x.n, 'piece')}`), h('p.quiet', {}, 'Tap a group to light it up. Take as long as you need.'), h('ol.groups', {}, keys.map(k => h('li', {}, k)))))))));
     ask.focus({ preventScroll: true });
@@ -192,7 +193,7 @@ export class Skills {
         clean && h('p', {}, first ? 'The second look did it.' : how === 'back' ? this.back('memory', x.id) : `Your next new one has about ${now} pieces. ${this.back('memory', x.id)}`),
         !clean && !first && h('p.back', {}, this.back('memory', x.id)),
         h('section.why.see', {}, h('h2', {}, icon('eye'), 'Worth seeing here'), h('p', {}, see.text), seeBtn), from && h('p.small', {}, from),
-        h('div.btns', {}, !clean && btn('Look again and fix it', () => this.look(x, how, true), 'main'), goOn)));
+        h('div.btns', {}, !clean && btn('Look again', () => this.look(x, how, true), 'main'), goOn)));
       ask.focus({ preventScroll: true }); scrollTo(0, 0);
     };
   }
@@ -254,7 +255,7 @@ export class Skills {
   playLine(l) {
     const { h, btn, icon } = this, all = l.moves.map(m => m[0]), mine = i => (i % 2 ? 'b' : 'w') === l.side, own = all.filter((_, i) => mine(i)).length, missed = [], t0 = Date.now(), c = new Chess(); let i = 0, right = 0, slip = false, hints = 0;
     const b = new Board({ flip: l.side === 'b', onMove: m => played(m) }), [ask, say] = this.ask(), panel = h('div.panel', { 'aria-live': 'polite' }), count = h('span', {}), fill = h('span.fill');
-    this.draw(h('main.drill.skill.line', {}, this.bar('Close', count, () => (this.flow ? this.leave() : this.openingHome())), h('span.track', { 'aria-hidden': 'true' }, fill), ask, h('div.dcols', {}, h('div.bcol', {}, b.el), h('div.pcol', {}, panel, h('p.about', {}, `${l.opening.name}: ${l.name}`))))); const k0 = this.token, live = () => k0 === this.token, later = (f, ms) => setTimeout(() => { if (live()) f(); }, ms);
+    this.draw(h('main.drill.skill.playline', {}, this.bar('Close', count, () => (this.flow ? this.leave() : this.openingHome())), h('span.track', { 'aria-hidden': 'true' }, fill), ask, h('div.dcols', {}, h('div.bcol', {}, b.el), h('div.pcol', {}, panel, h('p.about', {}, `${l.opening.name}: ${l.name}`))))); const k0 = this.token, live = () => k0 === this.token, later = (f, ms) => setTimeout(() => { if (live()) f(); }, ms);
     const far = () => { const d = all.slice(0, i).filter((_, k) => mine(k)).length; count.textContent = `${d} of ${own}`; fill.style.transform = `scaleX(${d / own})`; };
     const note = k => k >= 0 && h('div.said' + (mine(k) ? '.mine' : ''), {}, h('b', {}, `${mine(k) ? 'You' : side(k % 2 ? 'b' : 'w')}: ${all[k]}`), h('p', {}, l.moves[k][1]));
     const turn = () => {
