@@ -47,7 +47,7 @@ export function groups(fen) {
     if (!left.has(p)) continue; const hit = rest().find(q => q !== p && q.color !== p.color && c.attackers(q.square, p.color).includes(p.square)), aid = !hit && rest().find(q => q !== p && q.color === p.color && c.attackers(q.square, p.color).includes(p.square)), q = hit || aid; if (!q) continue;
     put(`${side(p.color)}’s ${NAME[p.type]} on ${p.square} ${hit ? `attacks the ${NAME[q.type]} on ${q.square}` : `guards the ${NAME[q.type]} on ${q.square}`}`, [p, q]);
   }
-  for (const w of ['w', 'b']) { const l = [...left].filter(p => p.color === w); if (l.length) { put(`${side(w)} also has: ${list(names(l))}`, l); out[out.length - 1].rest = side(w); } }
+  for (const w of ['w', 'b']) { const l = [...left].filter(p => p.color === w); if (l.length) { put(`${side(w)} ${out.some(g => g.squares.some(q => c.get(q)?.color === w)) ? 'also ' : ''}has: ${list(names(l))}`, l); out[out.length - 1].rest = side(w); } }
   return out;
 }
 

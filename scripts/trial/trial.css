@@ -1,3 +1,4 @@
 /* The first screen of the test copy. Everything else comes from the app's own style.css. */
 .trial { max-width: 620px; margin: 0 auto; padding: calc(30px + var(--up)) 20px calc(44px + var(--down)); display: grid; gap: 38px; }
 @media (min-width: 820px) { .trial { padding-top: 60px; } }
+.trial .four h2 { margin-bottom: 8px; }
