@@ -238,7 +238,23 @@ async function update(name, type) {
   const now = await read(), four = await page.locator('.four .row').count(); console.log('UPDATE', name, 'from', was.join(','), had ? '(already had the drills)' : '', 'to', (await keys()).join(','), '| results kept:', before === now, '| new drills shown:', four === 4);
   if (before !== now || four !== 4) console.log('PAGE ERROR update', name, before.slice(0, 300), now.slice(0, 300)); await browser.close(); site.close();
 }
+// The test copy that is tried before publishing (scripts/trial): its first screen, and one tap into each drill, with made-up games.
+async function trial(name, type, viewport) {
+  const site = createServer((q, a) => {
+    const path = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html', own = { 'index.html': 1, 'trial.css': 1, 'js/trial.js': 1 }[path];
+    try { a.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:" }); a.end(path === 'games.json' ? games : readFileSync(own ? join('scripts', 'trial', path.split('/').pop()) : join(ROOT, normalize(path)))); } catch { a.end(); }
+  });
+  let games = '[]'; await new Promise((ok) => site.listen(0, 'localhost', ok)); const browser = await type.launch(), page = await (await browser.newContext({ viewport, deviceScaleFactor: viewport.width < 800 ? 2 : 1 })).newPage();
+  page.on('pageerror', (e) => console.log('PAGE ERROR trial', name, e.message)); page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE trial', name, m.text().slice(0, 200)); });
+  const shot = async (what, fullPage = false) => { await page.waitForTimeout(500); const file = join(DIR, `${name}-trial-${what}.jpg`); await page.screenshot({ path: file, type: 'jpeg', quality: 84, fullPage }); print(`${name}-trial-${what}`, file); }, press = (t) => page.getByRole('button', { name: t }).first().click();
+  await page.goto(`http://localhost:${site.address().port}/`);
+  games = JSON.stringify(await page.evaluate(async () => { const { LINES } = await import('/js/openings.js'); return LINES.flatMap((l, k) => Array.from({ length: 8 }, (_, i) => ({ id: (0xa00000000000 + k * 10 + i).toString(16), end: Date.now() - (k * 8 + i) * 7e6, color: l.side, result: i % 2 ? 'win' : 'loss', opp: 'Player' + (k * 8 + i), moves: l.moves.map((x) => x[0]).join(' ') }))); }));
+  await page.reload(); await shot('cover', true);
+  for (const [row, go] of [['Squares', 'Start'], ['Written moves', 'Start 10'], ['Positions', 'Start'], ['Openings', 'Start the next']]) { await press(new RegExp('^' + row)); await shot(row.split(' ').pop().toLowerCase()); await press(new RegExp('^' + go)); await page.waitForTimeout(900); await shot(row.split(' ').pop().toLowerCase() + '-in'); await page.goto(`http://localhost:${site.address().port}/`); }
+  await press('Start the four drills'); await shot('flow'); await browser.close(); site.close();
+}
 const only = process.env.ONLY, jobs = [];
+if (only === 'trial') jobs.push(trial('phone', webkit, { width: 390, height: 664 }), trial('desk', chromium, { width: 1440, height: 800 }));
 if (only === 'four') jobs.push(update('chromium', chromium), update('webkit', webkit));
 if (!only || only === 'phone') for (const part of ['main', 'drills']) jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 428, height: 926 } }, 'dark', part));
 if (!only || only === 'squares') { jobs.push(draw('phone', webkit, { ...devices['iPhone 14 Pro Max'], deviceScaleFactor: 2, viewport: { width: 390, height: 664 } }, 'dark', 'squares'), draw('desk', chromium, { viewport: { width: 1440, height: 800 }, deviceScaleFactor: 1 }, 'light', 'squares')); }

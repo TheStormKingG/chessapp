@@ -322,7 +322,8 @@ dialog, dialog[open] { max-width: 420px; border: 0; border-radius: var(--r3); pa
   .learn .cap { min-height: 4.4em; margin-bottom: 20px; padding-bottom: 14px; }
   /* The start button stays in view on the first screen of a drill. */
   .front .bcol .board { width: min(100%, max(236px, calc(100vh - 430px))) !important; width: min(100%, max(236px, calc(100svh - 430px - var(--up)))) !important; } .front .view { padding-top: 12px; } .front .pcol { padding-top: 18px; }
-  .moves .panel { gap: 10px; } .moves:has(.note) .from { display: none; } .moves:has(.note) .pcol { padding-top: 12px; }
+  .moves .panel { gap: 8px; } .moves:has(.note) .from { display: none; } .moves:has(.note) .pcol { padding-top: 6px; } .moves .panel .note { font-size: 15px; line-height: 1.3; }
+  .playline:has(.answers) .board { width: min(100%, max(236px, calc(100vh - 400px))); width: min(100%, max(236px, calc(100svh - 400px - var(--up)))); }
   .openings .side { margin-top: 38px; }
 }
 @media (max-width: 819px) and (max-height: 640px) { .skill:not(.lesson) .ask { min-height: 40px; } .skill .track { margin-bottom: 8px; } .pad .key { min-height: 42px; } .tray .key { min-height: 44px; } .moves .from { min-height: 28px; padding-top: 2px; } .moves .board { width: min(100%, max(206px, calc(100vh - 346px))); width: min(100%, max(206px, calc(100svh - 346px - var(--up) - var(--down)))); } .build .board { width: min(100%, max(236px, calc(100vh - 300px))); width: min(100%, max(236px, calc(100svh - 300px - var(--up) - var(--down)))); } .skillover { padding-top: calc(5vh + var(--up)); } }
